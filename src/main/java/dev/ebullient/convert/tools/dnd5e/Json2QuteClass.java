@@ -40,6 +40,7 @@ public class Json2QuteClass extends Json2QuteCommon {
 
     final Map<String, List<String>> startingText = new HashMap<>();
     final boolean isSidekick;
+    final boolean isClassic;
     final String decoratedClassName;
     final String classSource;
     final String subclassTitle;
@@ -51,8 +52,9 @@ public class Json2QuteClass extends Json2QuteCommon {
     Json2QuteClass(Tools5eIndex index, Tools5eIndexType type, JsonNode jsonNode) {
         super(index, type, jsonNode);
         decoratedClassName = linkifier().decoratedName(type, jsonNode);
-        classSource = jsonNode.get("source").asText();
+        classSource = SourceField.source.getTextOrEmpty(jsonNode);
         isSidekick = ClassFields.isSidekick.booleanOrDefault(jsonNode, false);
+        isClassic = getSources().isClassic();
         subclassTitle = ClassFields.subclassTitle.getTextOrEmpty(jsonNode);
         primaryAbility = buildPrimaryAbility();
     }
@@ -84,6 +86,9 @@ public class Json2QuteClass extends Json2QuteCommon {
         text.add("## Class Features");
         for (ClassFeature cf : features) {
             cf.appendText(this, text, getSources().primarySource());
+            for (ClassFeature deferred : parseState().popDeferredFeatures(ClassFeature.class)) {
+                deferred.appendText(this, text, getSources().primarySource());
+            }
         }
 
         addOptionalFeatureText(rootNode, getSources().primarySource(), text);
@@ -140,7 +145,7 @@ public class Json2QuteClass extends Json2QuteCommon {
                         || (TtrpgValue.isHomebrew.booleanOrDefault(scNode, false)
                                 && Tools5eFields.classSource.getTextOrDefault(scNode, "phb").equalsIgnoreCase("phb"));
 
-                if (scIsClassic && !getSources().isClassic()) {
+                if (scIsClassic && !isClassic) {
                     // insert warning about mixed edition content
                     text.add(0,
                             "> This subclass is from a different game edition. You will need to do some adjustment to resolve differences.");
@@ -154,6 +159,9 @@ public class Json2QuteClass extends Json2QuteCommon {
                         scf.appendIntroText(this, text, scSources.primarySource());
                     } else {
                         scf.appendText(this, text, scSources.primarySource());
+                    }
+                    for (ClassFeature deferred : parseState().popDeferredFeatures(ClassFeature.class)) {
+                        deferred.appendText(this, text, scSources.primarySource());
                     }
                 }
 
@@ -264,7 +272,7 @@ public class Json2QuteClass extends Json2QuteCommon {
     HitPointDie buildHitDie() {
         if (isSidekick) {
             // Sidekicks do not have a hit die. Hit points depend on creature statblock
-            return new HitPointDie(getName(), 0, 0, this.sources.isClassic(), isSidekick);
+            return new HitPointDie(getName(), 0, 0, isClassic, isSidekick);
         }
         JsonNode hdNode = ClassFields.hd.getFrom(rootNode);
         if (hdNode != null) {
@@ -273,7 +281,7 @@ public class Json2QuteClass extends Json2QuteCommon {
                     getName(),
                     ClassFields.number.intOrDefault(hdNode, 1),
                     ClassFields.faces.intOrDefault(hdNode, 1),
-                    this.sources.isClassic(),
+                    isClassic,
                     isSidekick);
         }
         return null;
@@ -292,7 +300,7 @@ public class Json2QuteClass extends Json2QuteCommon {
                     sidekickProficiencies.tools(),
                     sidekickProficiencies.armor(),
                     "",
-                    sources.isClassic());
+                    isClassic);
         }
 
         List<String> savingThrows = ClassFields.proficiency.streamFrom(rootNode)
@@ -309,7 +317,7 @@ public class Json2QuteClass extends Json2QuteCommon {
 
         return new StartingEquipment(savingThrows, skills, weapons, tools, armor,
                 equipmentDescription(ClassFields.startingEquipment.getFrom(rootNode)),
-                sources.isClassic());
+                isClassic);
     }
 
     Multiclassing buildMulticlassing() {
@@ -357,7 +365,7 @@ public class Json2QuteClass extends Json2QuteCommon {
                 join(", ", toolsGained),
                 join(", ", armorGained),
                 flattenToString(SourceField.entries.getFrom(multiclassing), "\n"),
-                getSources().isClassic());
+                isClassic);
     }
 
     List<String> buildProgressionTable(List<ClassFeature> features, JsonNode sourceNode, ClassFields field) {
@@ -520,7 +528,7 @@ public class Json2QuteClass extends Json2QuteCommon {
 
     String abilityRequirements(JsonNode reqNode, String joiner) {
         return streamProps(reqNode)
-                .filter(n -> SkillOrAbility.fromTextValue(n.getKey()) != null)
+                .filter(n -> SkillOrAbility.fromString(n.getKey()) != null)
                 .map(e -> "%s %s".formatted(
                         SkillOrAbility.format(e.getKey(), index(), getSources()),
                         e.getValue().asText()))
@@ -592,7 +600,7 @@ public class Json2QuteClass extends Json2QuteCommon {
                     String weaponType = n.asText();
                     if (weaponType.matches("(?i)(simple|martial)")) {
                         return "%s weapons".formatted(
-                                sources.isClassic() ? weaponType : toTitleCase(weaponType));
+                                isClassic ? weaponType : toTitleCase(weaponType));
                     }
                     return replaceText(weaponType);
                 })
@@ -608,20 +616,20 @@ public class Json2QuteClass extends Json2QuteCommon {
     String armorToLink(String armor) {
         return armor
                 .replaceAll("^light", linkify(Tools5eIndexType.itemType,
-                        sources.isClassic() ? "la|phb|light armor" : "la|xphb|Light armor"))
+                        isClassic ? "la|phb|light armor" : "la|xphb|Light armor"))
                 .replaceAll("^medium", linkify(Tools5eIndexType.itemType,
-                        sources.isClassic() ? "ma|phb|medium armor" : "ma|xphb|Medium armor"))
+                        isClassic ? "ma|phb|medium armor" : "ma|xphb|Medium armor"))
                 .replaceAll("^heavy", linkify(Tools5eIndexType.itemType,
-                        sources.isClassic() ? "ha|phb|heavy armor" : "ha|xphb|Heavy armor"))
+                        isClassic ? "ha|phb|heavy armor" : "ha|xphb|Heavy armor"))
                 .replaceAll("^shields?", linkify(Tools5eIndexType.item,
-                        sources.isClassic() ? "shield|phb|shields" : "shield|xphb|Shields"));
+                        isClassic ? "shield|phb|shields" : "shield|xphb|Shields"));
     }
 
     String skillChoices(Collection<String> skills, int numSkills) {
         if (skills.isEmpty() || skills.size() >= 18) {
             String link = "||skill%s".formatted(numSkills == 1 ? "" : "s");
             String linkToSkills = linkifyRules(Tools5eIndexType.skill, link);
-            return sources.isClassic()
+            return isClassic
                     ? "choose any %s %s".formatted(numSkills, linkToSkills)
                     : "Choose %s %s".formatted(numSkills, linkToSkills);
         }
@@ -631,7 +639,7 @@ public class Json2QuteClass extends Json2QuteCommon {
                 .sorted(SkillOrAbility.comparator)
                 .map(x -> linkifySkill(x))
                 .toList();
-        return sources.isClassic()
+        return isClassic
                 ? "choose %s from %s".formatted(numSkills,
                         joinConjunct(" and ", formatted))
                 : "*Choose %s:* %s".formatted(numSkills,
@@ -789,174 +797,6 @@ public class Json2QuteClass extends Json2QuteCommon {
             } finally {
                 converter.parseState().pop(pushed);
             }
-        }
-    }
-
-    static interface KeyData {
-        String name();
-
-        String parentName();
-
-        String parentSource();
-
-        String level();
-
-        String itemSource();
-    }
-
-    static class ClassFeatureKeyData implements KeyData {
-        final String cfName;
-        final String className;
-        final String classSource;
-        final String level;
-        final String cfSource;
-
-        public ClassFeatureKeyData(String key) {
-            String[] parts = key.split("\\|");
-            this.cfName = parts[1];
-            this.className = parts[2];
-            this.classSource = parts[3];
-            this.level = parts[4];
-            this.cfSource = parts[5];
-        }
-
-        @Override
-        public String name() {
-            return cfName;
-        }
-
-        @Override
-        public String parentName() {
-            return className;
-        }
-
-        @Override
-        public String parentSource() {
-            return classSource;
-        }
-
-        @Override
-        public String level() {
-            return level;
-        }
-
-        @Override
-        public String itemSource() {
-            return cfSource;
-        }
-    }
-
-    // Unpack a subclass key
-    public static class SubclassKeyData implements KeyData {
-        String scName;
-        String className;
-        String classSource;
-        String scSource;
-
-        public SubclassKeyData(String key) {
-            String[] parts = key.split("\\|");
-            this.scName = parts[1];
-            this.className = parts[2];
-            this.classSource = parts[3];
-            this.scSource = parts[4];
-        }
-
-        @Override
-        public String name() {
-            return scName;
-        }
-
-        @Override
-        public String parentName() {
-            return className;
-        }
-
-        @Override
-        public String parentSource() {
-            return classSource;
-        }
-
-        @Override
-        public String level() {
-            return "";
-        }
-
-        @Override
-        public String itemSource() {
-            return scSource;
-        }
-    }
-
-    // Unpack a subclass feature key
-    static class SubclassFeatureKeyData implements KeyData {
-        String scfName;
-        String className;
-        String classSource;
-        String scName;
-        String scSource;
-        String level;
-        String scfSource;
-
-        public SubclassFeatureKeyData(String key) {
-            String[] parts = key.split("\\|");
-            this.scfName = parts[1];
-            this.className = parts[2];
-            this.classSource = parts[3];
-            this.scName = parts[4];
-            this.scSource = parts[5];
-            this.level = parts[6];
-            this.scfSource = parts[7];
-        }
-
-        @Override
-        public String name() {
-            return scfName;
-        }
-
-        @Override
-        public String parentName() {
-            return scName;
-        }
-
-        @Override
-        public String parentSource() {
-            return scSource;
-        }
-
-        @Override
-        public String level() {
-            return level;
-        }
-
-        @Override
-        public String itemSource() {
-            return scfSource;
-        }
-
-        public String toKey() {
-            return String.join("|",
-                    Tools5eIndexType.subclassFeature.name(),
-                    scfName,
-                    className, classSource,
-                    scName, scSource,
-                    level, scfSource)
-                    .toLowerCase();
-        }
-
-        public String toSubclassKey() {
-            return String.join("|",
-                    Tools5eIndexType.subclass.name(),
-                    scName,
-                    className, classSource,
-                    scSource)
-                    .toLowerCase();
-        }
-
-        public String toClassKey() {
-            return String.join("|",
-                    Tools5eIndexType.classtype.name(),
-                    className, classSource)
-                    .toLowerCase();
         }
     }
 

@@ -16,14 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 
 import dev.ebullient.convert.config.CompendiumConfig;
 import dev.ebullient.convert.config.CompendiumConfig.DiceRoller;
@@ -38,8 +36,8 @@ import dev.ebullient.convert.tools.dnd5e.qute.AbilityScores;
 public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType> {
     static final Pattern FRACTIONAL = Pattern.compile("^(\\d+)?([⅛¼⅜½⅝¾⅞⅓⅔⅙⅚])?$");
     static final Pattern linkifyPattern = Pattern.compile("\\{@("
-            + "|action|background|card|class|condition|creature|creatureFluff|deck|deity|disease|facility"
-            + "|feat|hazard|item|itemMastery|itemProperty|itemType|legroup|object|psionic|race|reward"
+            + "|action|background|card|charoption|class|condition|creature|creatureFluff|deck|deity|disease|facility"
+            + "|feat|hazard|item|itemMastery|itemProperty|itemType|legroup|object|psionic|race|recipe|reward"
             + "|sense|skill|spell|status|subclass|table|variantrule|vehicle"
             + "|optfeature|classFeature|subclassFeature|trap) ([^}]+)}");
     static final Pattern chancePattern = Pattern.compile("\\{@chance ([^}]+)}");
@@ -59,6 +57,7 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
     static final Pattern optionalFeaturesFilter = Pattern.compile("\\{@filter ([^|}]+)\\|optionalfeatures\\|([^}]*)}");
     static final Pattern superscriptCitationPattern = Pattern.compile("\\{@(sup|cite) ([^}]+)}");
     static final Pattern promptPattern = Pattern.compile("#\\$prompt_number(?::(.*?))?\\$#");
+    static final Pattern unitPattern = Pattern.compile("\\{@unit ([^}]+)}");
     static final String subclassFeatureMask = "subclassfeature\\|(.*)\\|.*?\\|.*?\\|.*?\\|.*?\\|(\\d+)\\|.*";
 
     static final Set<String> missingKeys = new HashSet<>();
@@ -86,50 +85,6 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
     default String getImagePath() {
         Tools5eIndexType type = getSources().getType();
         return linkifier().getRelativePath(type);
-    }
-
-    default List<String> findAndReplace(JsonNode jsonSource, String field) {
-        return findAndReplace(jsonSource, field, s -> s);
-    }
-
-    default List<String> findAndReplace(JsonNode jsonSource, String field, Function<String, String> replacement) {
-        JsonNode node = jsonSource.get(field);
-        if (node == null || node.isNull()) {
-            return List.of();
-        } else if (node.isTextual()) {
-            return List.of(replaceText(node.asText()));
-        } else if (node.isObject()) {
-            throw new IllegalArgumentException(
-                    "Unexpected object node (expected array): %s (referenced from %s)".formatted(
-                            node,
-                            getSources()));
-        }
-        return streamOf(jsonSource.withArray(field))
-                .map(x -> replaceText(x.asText()).trim())
-                .map(replacement)
-                .filter(x -> !x.isBlank())
-                .collect(Collectors.toList());
-    }
-
-    default String joinAndReplace(JsonNode jsonSource, String field) {
-        JsonNode node = jsonSource.get(field);
-        if (node == null || node.isNull()) {
-            return "";
-        } else if (node.isTextual()) {
-            return node.asText();
-        } else if (node.isObject()) {
-            throw new IllegalArgumentException(
-                    "Unexpected object node (expected array): %s (referenced from %s)".formatted(
-                            node,
-                            getSources()));
-        }
-        return joinAndReplace((ArrayNode) node);
-    }
-
-    default String joinAndReplace(ArrayNode array) {
-        List<String> list = new ArrayList<>();
-        array.forEach(v -> list.add(replaceText(v.asText())));
-        return String.join(", ", list);
     }
 
     default String replaceText(String input) {
@@ -254,6 +209,18 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
                 return newText + " ^[This is a homebrew addition, replacing the following: " + oldText + "]";
             });
 
+            result = unitPattern.matcher(result).replaceAll((match) -> {
+                // {@unit {=amount1/v}|egg|eggs}: amount1: 1 -> "egg", amount1: 6 -> "eggs"
+                // (the {=amountN/...} token is already resolved to plain text by this point)
+                String[] parts = match.group(1).split("\\|");
+                String amount = parts[0].trim();
+                String singular = valueOrDefault(parts, 1, amount);
+                String plural = valueOrDefault(parts, 2, singular);
+                return "1".equals(amount) || "one".equalsIgnoreCase(amount)
+                        ? singular
+                        : plural;
+            });
+
             result = linkTo5eImgRepo.matcher(result).replaceAll((match) -> {
                 // External links to materials in the 5eTools image repo (usually pdf):
                 // {@5etoolsImg Players Handbook Cover|covers/PHB.webp}
@@ -345,6 +312,7 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
                         .replaceAll("\\{@link ([^}|]+)\\|([^}]+)}", "$1 ($2)") // this must come first
                         .replaceAll("\\{@link ([^}|]+)}", "$1") // this must come first
                         .replaceAll("\\{@5etools ([^}|]+)\\|?[^}]*}", "$1")
+                        .replaceAll("\\{@5etoolsAudio ([^}|]+)\\|?[^}]*}", "$1")
                         .replaceAll("\\{@loader ([^}|]+)\\|([^}]+)}", "$1 ^[$2]")
                         .replaceAll("\\{@area ([^|}]+)\\|?[^}]*}", "$1")
                         .replaceAll("\\{@vehupgrade ([^|}]+)\\|?[^}]*}", "$1") // TODO: vehicle upgrade type
@@ -357,12 +325,9 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
                         .replaceAll("\\{@boon ([^|}]+)\\|[^|}]+\\|([^|}]*)}", "$2")
                         .replaceAll("\\{@boon ([^|}]+)\\|[^}]*}", "$1")
                         .replaceAll("\\{@boon ([^|}]+)}", "$1")
-                        .replaceAll("\\{@charoption ([^|}]+)\\|[^|}]+\\|([^|}]*)}", "$2")
-                        .replaceAll("\\{@charoption ([^|}]+)\\|[^}]*}", "$1")
-                        .replaceAll("\\{@charoption ([^|}]+)}", "$1")
-                        .replaceAll("\\{@recipe ([^|}]+)\\|[^|}]+\\|([^|}]*)}", "$2")
-                        .replaceAll("\\{@recipe ([^|}]+)\\|[^}]*}", "$1")
-                        .replaceAll("\\{@recipe ([^|}]+)}", "$1")
+                        .replaceAll("\\{@crochet ([^|}]+)\\|[^|}]+\\|([^|}]*)}", "$2")
+                        .replaceAll("\\{@crochet ([^|}]+)\\|[^}]*}", "$1")
+                        .replaceAll("\\{@crochet ([^}|]+)}", "$1")
                         .replaceAll("\\{@cult ([^|}]+)\\|[^|}]+\\|([^|}]*)}", "$2")
                         .replaceAll("\\{@cult ([^|}]+)\\|[^}]*}", "$1")
                         .replaceAll("\\{@cult ([^|}]+)}", "$1")
@@ -636,6 +601,10 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
             // {@race Aarakocra|eepc} can have sources added with a pipe,
             // {@race Aarakocra|eepc|and optional link text added with another pipe}.",
             // {@race dwarf (hill)||Dwarf, hill}
+            // {@recipe Honey Cakes} assumes HF by default,
+            // {@recipe Honey Cakes|source} can have sources added with a pipe,
+            // {@recipe Honey Cakes|source|and optional link text added with another
+            // pipe}.",
             // {@reward Blessing of Health} assumes DMG by default,
             // {@reward Blessing of Health} can have sources added with a pipe,
             // {@reward Blessing of Health|DMG|and optional link text added with another
@@ -655,6 +624,7 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
             // {@vehicle Galley|UAOfShipsAndSea} can have sources added with a pipe,
             // {@vehicle Galley|GoS|and optional link text added with another pipe}.",
             case background,
+                    charoption,
                     feat,
                     classtype,
                     deck,
@@ -667,6 +637,7 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
                     optfeature,
                     psionic,
                     race,
+                    recipe,
                     reward,
                     spell,
                     table,
@@ -747,7 +718,11 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
 
         Map<String, List<String>> conditions = new HashMap<>();
         for (var condition : match.group(2).split("\\|")) {
-            String[] parts = condition.split("=");
+            String[] parts = condition.split("=", 2);
+            if (parts.length == 2 && parts[1].startsWith("==")) {
+                // source===extend: extends the current document's sources; no useful constraint
+                continue;
+            }
             if (parts.length != 2) {
                 tui().warnf(Msg.UNKNOWN, "Unable to parse condition of optional feature filter %s from %s", condition,
                         match.group(2));
@@ -862,7 +837,7 @@ public interface JsonTextReplacement extends JsonTextConverter<Tools5eIndexType>
         }
 
         // Find the subclass that will be emitted...
-        String subclassKey = Tools5eIndexType.subclass.fromChildKey(featureKey);
+        String subclassKey = SubclassFeatureKeyData.fromKey(featureKey).toParentKey().toKey();
 
         // look up alias for subclass so link is correct, but don't follow reprints
         // "subclass|redemption|paladin|phb|"

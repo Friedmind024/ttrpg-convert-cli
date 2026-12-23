@@ -3,11 +3,13 @@ package dev.ebullient.convert.tools.dnd5e;
 import static dev.ebullient.convert.StringUtil.isPresent;
 import static dev.ebullient.convert.StringUtil.joinConjunct;
 import static dev.ebullient.convert.StringUtil.toOrdinal;
+import static dev.ebullient.convert.StringUtil.uppercaseFirst;
 
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.text.Normalizer.Form;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -149,7 +151,7 @@ public class Json2QuteCommon implements JsonSource {
     }
 
     // {"ability":[{"dex":13}]}
-    private String abilityPrereq(JsonNode abilityPrereq) {
+    private String abilityPrereq(JsonNode abilityPrereq, boolean modern) {
         ArrayNode elements = ensureArray(abilityPrereq);
 
         boolean multipleInner = false;
@@ -203,9 +205,9 @@ public class Json2QuteCommon implements JsonSource {
                                     .sorted(SkillOrAbility.comparator)
                                     .map(x -> x.value())
                                     .toList();
-                            return String.format("%s %s or higher",
-                                    joinConjunct(" and ", abs),
-                                    e.getKey());
+                            return modern
+                                    ? String.format("%s %s+", joinConjunct(" and ", abs), e.getKey())
+                                    : String.format("%s %s or higher", joinConjunct(" and ", abs), e.getKey());
                         })
                         .toList();
 
@@ -222,7 +224,9 @@ public class Json2QuteCommon implements JsonSource {
                 abilityOptions);
 
         return joined + (allValuesEqual != null
-                ? " " + allValuesEqual.asText() + " or higher"
+                ? modern
+                        ? " " + allValuesEqual.asText() + "+"
+                        : " " + allValuesEqual.asText() + " or higher"
                 : "");
     }
 
@@ -286,7 +290,7 @@ public class Json2QuteCommon implements JsonSource {
     private String featPrereq(JsonNode featPrereq) {
         List<String> feats = new ArrayList<>();
         for (JsonNode p : iterableElements(featPrereq)) {
-            replaceText(String.format("{@feat %s} feat", p.asText()));
+            feats.add(replaceText(String.format("{@feat %s} feat", p.asText())));
         }
         return joinConjunct(" or ", feats);
     }
@@ -318,12 +322,14 @@ public class Json2QuteCommon implements JsonSource {
 
     // "level":4
     // "level":{"level":1,"class":{"name":"Fighter","visible":true}}}
-    private String levelPrereq(JsonNode levelPrereq) {
+    private String levelPrereq(JsonNode levelPrereq, boolean modern) {
         if (levelPrereq.isArray())
             tui().errorf("levelPrereq: Array parameter");
 
         if (levelPrereq.isNumber()) {
-            return toOrdinal(levelPrereq.asInt());
+            return modern
+                    ? String.format("Level %d+", levelPrereq.asInt())
+                    : toOrdinal(levelPrereq.asInt()) + " level";
         }
 
         String level = Tools5eFields.level.getTextOrThrow(levelPrereq);
@@ -366,12 +372,26 @@ public class Json2QuteCommon implements JsonSource {
         for (JsonNode p : iterableElements(profPrereq)) {
             for (Entry<String, JsonNode> prof : iterableFields(p)) {
                 switch (prof.getKey()) {
-                    case "armor" -> profs.add(String.format("%s armor",
-                            replaceText(prof.getValue().asText())));
+                    case "armor" -> {
+                        String armor = replaceText(prof.getValue().asText());
+                        armor = armor.equals("shield") ? armor + "s" : armor + " armor";
+                        profs.add(armor);
+                    }
                     case "weapon" -> profs.add(String.format("a %s weapon",
                             replaceText(prof.getValue().asText())));
                     case "weaponGroup" -> profs.add(String.format("%s weapons",
                             replaceText(prof.getValue().asText())));
+                    case "skill" -> {
+                        List<String> skills = new ArrayList<>();
+                        prof.getValue().forEach(x -> skills.add(uppercaseFirst(replaceText(x.asText()))));
+                        profs.add(String.format("the %s skill",
+                                joinConjunct(" or ", skills)));
+                    }
+                    case "tool" -> {
+                        List<String> tools = new ArrayList<>();
+                        prof.getValue().forEach(x -> tools.add(replaceText(x.asText())));
+                        profs.add(joinConjunct(" or ", tools));
+                    }
                     default -> {
                         tui().warnf(Msg.UNKNOWN, "unknown proficiency prereq %s from %s / %s",
                                 p.toString(), getSources().getKey(), parseState().getSource());
@@ -463,15 +483,16 @@ public class Json2QuteCommon implements JsonSource {
             JsonNode first = others.get(0);
             others.remove(0);
 
-            others.stream()
+            JsonNode intersection = others.stream()
                     .reduce(first,
                             (a, b) -> objectIntersect(a, b),
                             (a, b) -> ((ObjectNode) a).setAll((ObjectNode) b));
+            shared.setAll((ObjectNode) intersection);
         }
         return shared;
     }
 
-    String listPrerequisites(JsonNode variantNode) {
+    String listPrerequisites(JsonNode variantNode, boolean modern) {
         List<String> allValues = new ArrayList<>();
         boolean hasNote = false;
 
@@ -480,7 +501,9 @@ public class Json2QuteCommon implements JsonSource {
         // find shared/common prereqs
         ObjectNode prereqsShared = sharedPrerequisites(prerequisites);
         String sharedText = prereqsShared.size() > 0
-                ? listPrerequisites(prereqsShared)
+                ? listPrerequisites(mapper().createObjectNode()
+                        .set(PrereqFields.prerequisite.nodeName(), mapper().createArrayNode().add(prereqsShared)),
+                        modern)
                 : null;
 
         for (JsonNode prerequisite : prerequisites) {
@@ -506,22 +529,24 @@ public class Json2QuteCommon implements JsonSource {
                 JsonNode value = field.getFrom(prerequisite);
 
                 switch (field) {
-                    case ability -> values.add(abilityPrereq(value));
+                    case ability -> values.add(abilityPrereq(value, modern));
                     case alignment -> values.add(alignmentListToFull(value));
                     case background -> values.add(backgroundPrereq(value));
                     case campaign -> values.add(replaceConjoinOr(value, " Campaign"));
                     case culture -> values.add(replaceConjoinOr(value, " Culture"));
-                    case exclusiveFeatCategory -> values.add("Can't Have Another " + replaceConjoinOr(value, " Feat"));
+                    case exclusiveFeatCategory -> values.add("Can't Have Another " +
+                            JsonSource.featureTypeToString(replaceConjoinOr(value, ""), Map.of()));
                     case expertise -> values.add(expertisePrereq(value));
                     case feat -> values.add(featPrereq(value));
-                    case featCategory -> values.add("Any " + replaceConjoinOr(value, " Feat"));
+                    case featCategory -> values.add("Any " +
+                            JsonSource.featureTypeToString(replaceConjoinOr(value, ""), Map.of()));
                     case feature -> values.add(replaceConjoinOr(value, " Feature"));
-                    case optionalfeature -> values.add(replaceConjoinOr(value, ""));
+                    case optionalfeature -> values.add(replaceText("{@optfeature " + replaceConjoinOr(value, "") + "}"));
                     case group -> values.add(replaceConjoinOr(value, " Group"));
                     case item -> values.add(replaceConjoinOr(value, ""));
                     case itemProperty -> values.add(itemPropertyPrereq(value));
                     case itemType -> values.add(itemTypePrereq(value));
-                    case level -> values.add(levelPrereq(value));
+                    case level -> values.add(levelPrereq(value, modern));
                     case membership -> values.add("Membership in the " + replaceConjoinOr(value, ""));
                     case other -> values.add(replaceText(value));
                     case otherSummary -> values.add(SourceField.entry.replaceTextFrom(value, this));
@@ -560,15 +585,62 @@ public class Json2QuteCommon implements JsonSource {
             allValues.add(prereqs + (isPresent(note) ? ". " + note : ""));
         }
 
-        String joinedText = hasNote
-                ? String.join(" Or, ", allValues)
-                : joinConjunct(allValues.stream().anyMatch(x -> x.contains(" or ")) ? "; " : ", ",
-                        " or ", allValues);
+        String joinedText;
+        if (hasNote) {
+            joinedText = String.join(" Or, ", allValues);
+        } else {
+            String commonSuffix = findCommonSuffix(allValues);
+            List<String> values = allValues;
+            if (!commonSuffix.isEmpty()) {
+                values = allValues.stream()
+                        .map(x -> x.substring(0, x.length() - commonSuffix.length()).stripTrailing())
+                        .toList();
+            }
+            String joinedChoices = joinConjunct(values.stream().anyMatch(x -> x.contains(" or ")) ? "; " : ", ",
+                    " or ", values);
+            joinedText = commonSuffix.isEmpty()
+                    ? joinedChoices
+                    : joinedChoices + " " + commonSuffix;
+        }
 
-        return sharedText == null
-                ? joinedText
-                : sharedText + ", plus " + joinedText;
+        if (sharedText == null) {
+            return joinedText;
+        }
+        boolean hasComma = sharedText.contains(",") || joinedText.contains(",");
+        boolean hasSemicolon = sharedText.contains(";") || joinedText.contains(";");
+        String joiner = hasComma
+                ? (hasSemicolon ? "; plus " : "; ")
+                : ", ";
+        return sharedText + joiner + joinedText;
+    }
 
+    // Finds the longest trailing run of whole words shared by every string in `values`.
+    // Returns "" if there are fewer than 2 values or they share no common trailing word.
+    private String findCommonSuffix(List<String> values) {
+        if (values.size() < 2) {
+            return "";
+        }
+        List<String> commonWords = null;
+        for (String value : values) {
+            List<String> words = new ArrayList<>(List.of(value.split(" ")));
+            Collections.reverse(words);
+            if (commonWords == null) {
+                commonWords = words;
+                continue;
+            }
+            int minLen = Math.min(commonWords.size(), words.size());
+            int matched = 0;
+            while (matched < minLen && commonWords.get(matched).equals(words.get(matched))) {
+                matched++;
+            }
+            commonWords = commonWords.subList(0, matched);
+        }
+        if (commonWords.isEmpty()) {
+            return "";
+        }
+        List<String> ordered = new ArrayList<>(commonWords);
+        Collections.reverse(ordered);
+        return String.join(" ", ordered);
     }
 
     ImmuneResist immuneResist() {
@@ -576,18 +648,18 @@ public class Json2QuteCommon implements JsonSource {
                 collectImmunities(rootNode, VulnerabilityFields.vulnerable),
                 collectImmunities(rootNode, VulnerabilityFields.resist),
                 collectImmunities(rootNode, VulnerabilityFields.immune),
-                collectImmunities(rootNode, VulnerabilityFields.conditionImmune));
+                collectImmunities(rootNode, VulnerabilityFields.conditionImmune),
+                collectPlainImmunities(rootNode, VulnerabilityFields.conditionImmune));
     }
 
-    AbilityScores abilityScores(JsonNode scoreNode) {
-        AbilityScores.Builder builder = new AbilityScores.Builder();
-        builder.setStrength(AbilityScoreFields.str.intOrDefault(rootNode, 10));
-        builder.setDexterity(AbilityScoreFields.dex.intOrDefault(rootNode, 10));
-        builder.setConstitution(AbilityScoreFields.con.intOrDefault(rootNode, 10));
-        builder.setIntelligence(AbilityScoreFields.intel.intOrDefault(rootNode, 10));
-        builder.setWisdom(AbilityScoreFields.wis.intOrDefault(rootNode, 10));
-        builder.setCharisma(AbilityScoreFields.cha.intOrDefault(rootNode, 10));
-        return builder.build();
+    AbilityScores abilityScores() {
+        return new AbilityScores(
+                AbilityScoreFields.str.toAbilityScore(rootNode),
+                AbilityScoreFields.dex.toAbilityScore(rootNode),
+                AbilityScoreFields.con.toAbilityScore(rootNode),
+                AbilityScoreFields.intel.toAbilityScore(rootNode),
+                AbilityScoreFields.wis.toAbilityScore(rootNode),
+                AbilityScoreFields.cha.toAbilityScore(rootNode));
     }
 
     String speed(JsonNode speedNode) {
@@ -662,14 +734,14 @@ public class Json2QuteCommon implements JsonSource {
                         if (MonsterFields.special.existsIn(acValue)) {
                             details.add(MonsterFields.special.replaceTextFrom(acValue, this));
                         } else if (MonsterFields.from.existsIn(acValue)) {
-                            details.add(joinAndReplace(MonsterFields.from.readArrayFrom(acValue)));
+                            details.add(MonsterFields.from.joinAndReplace(acValue, this));
                         }
                     }
                 } else { // nth time: conditional AC. Append to acText
                     StringBuilder value = new StringBuilder();
                     value.append(MonsterFields.ac.replaceTextFrom(acValue, this));
                     if (MonsterFields.from.existsIn(acValue)) {
-                        value.append(" ").append(joinAndReplace(MonsterFields.from.readArrayFrom(acValue)));
+                        value.append(" ").append(MonsterFields.from.joinAndReplace(acValue, this));
                     }
                     if (Tools5eFields.condition.existsIn(acValue)) {
                         value.append(" ").append(Tools5eFields.condition.replaceTextFrom(acValue, this));
@@ -748,7 +820,7 @@ public class Json2QuteCommon implements JsonSource {
         String targetDir = getImagePath() + "/token/";
 
         // "original" is set by conjured monster variant
-        String name = getTextOrDefault(rootNode, "original", getName());
+        String name = MonsterFields.original.getTextOrDefault(rootNode, getName());
         String filename = Normalizer.normalize(name, Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .replace("Æ", "AE")
@@ -825,6 +897,24 @@ public class Json2QuteCommon implements JsonSource {
             return String.join(separator.toString(), immunities);
         }
         return null;
+    }
+
+    static List<String> collectPlainImmunities(JsonNode fromNode, VulnerabilityFields field) {
+        if (!field.existsIn(fromNode)) {
+            return List.of();
+        }
+
+        List<String> immunities = new ArrayList<>();
+        for (JsonNode value : field.iterateArrayFrom(fromNode)) {
+            if (value.isTextual()) {
+                immunities.add(value.asText());
+            } else if (VulnerabilityFields.special.existsIn(value)) {
+                immunities.add("special");
+            } else if (field.existsIn(value)) {
+                immunities.addAll(collectPlainImmunities(value, field));
+            }
+        }
+        return List.copyOf(immunities);
     }
 
     private String textValue(VulnerabilityFields field, String text) {

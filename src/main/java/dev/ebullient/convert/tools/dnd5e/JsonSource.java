@@ -3,17 +3,18 @@ package dev.ebullient.convert.tools.dnd5e;
 import static dev.ebullient.convert.StringUtil.isPresent;
 import static dev.ebullient.convert.StringUtil.joinConjunct;
 import static dev.ebullient.convert.StringUtil.markdownLinkToHtml;
+import static dev.ebullient.convert.StringUtil.toTitleCase;
 import static java.util.Map.entry;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -33,6 +34,7 @@ import dev.ebullient.convert.tools.ParseState;
 import dev.ebullient.convert.tools.ToolsIndex.TtrpgValue;
 import dev.ebullient.convert.tools.dnd5e.HomebrewIndex.HomebrewMetaTypes;
 import dev.ebullient.convert.tools.dnd5e.Json2QuteClass.ClassFeature;
+import dev.ebullient.convert.tools.dnd5e.qute.AbilityScores;
 import dev.ebullient.convert.tools.dnd5e.qute.Tools5eQuteBase;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
@@ -40,6 +42,7 @@ public interface JsonSource extends JsonTextReplacement {
     int CR_UNKNOWN = 100001;
     int CR_CUSTOM = 100000;
     Pattern leadingNumber = Pattern.compile("(\\d+)(.*)");
+    Pattern AMOUNT_PLACEHOLDER = Pattern.compile("\\{=(amount\\d+)(?:/([a-z]+))?}");
 
     default String getName() {
         return getSources() == null ? null : getSources().getName();
@@ -47,40 +50,6 @@ public interface JsonSource extends JsonTextReplacement {
 
     default boolean textContains(List<String> haystack, String needle) {
         return haystack.stream().anyMatch(x -> x.contains(needle));
-    }
-
-    default String getTextOrEmpty(JsonNode x, String field) {
-        if (x.has(field)) {
-            return x.get(field).asText();
-        }
-        return "";
-    }
-
-    default String getTextOrDefault(JsonNode x, String field, String value) {
-        if (x.has(field)) {
-            return x.get(field).asText();
-        }
-        return value;
-    }
-
-    default boolean booleanOrDefault(JsonNode source, String key, boolean value) {
-        JsonNode result = source.get(key);
-        return result == null ? value : result.asBoolean(value);
-    }
-
-    default int intOrDefault(JsonNode source, String key, int value) {
-        JsonNode result = source.get(key);
-        return result == null ? value : result.asInt();
-    }
-
-    default int intOrThrow(JsonNode source, String key) {
-        JsonNode result = source.get(key);
-        if (result == null || !result.canConvertToInt()) {
-            tui().errorf("Missing required field, or field is not a number. Key: %s; value: %s; from %s: %s",
-                    key, result, getSources(), source);
-            return -999;
-        }
-        return result.asInt();
     }
 
     default String getSourceText(JsonNode node) {
@@ -167,6 +136,7 @@ public interface JsonSource extends JsonTextReplacement {
                     case flowchart -> appendFlowchart(text, node, heading);
                     case gallery -> appendGallery(text, node);
                     case homebrew -> appendCallout("note", "Homebrew", text, node);
+                    case ingredient -> appendIngredient(text, node);
                     case hr -> {
                         maybeAddBlankLine(text);
                         text.add("---");
@@ -182,8 +152,13 @@ public interface JsonSource extends JsonTextReplacement {
                     case link -> appendLink(text, node);
                     case list -> {
                         String style = Tools5eFields.style.getTextOrEmpty(node);
+                        String caption = SourceField.name.replaceTextFrom(node, this);
+                        if (caption != null && !caption.isBlank()) {
+                            maybeAddBlankLine(text);
+                            text.add("**" + caption + "**");
+                        }
                         if ("list-no-bullets".equals(style)) {
-                            if (node.has("columns")) {
+                            if (Tools5eFields.columns.existsIn(node)) {
                                 maybeAddBlankLine(text);
                                 appendToText(text, SourceField.items.readArrayFrom(node), heading);
                             } else {
@@ -238,7 +213,7 @@ public interface JsonSource extends JsonTextReplacement {
         List<String> abilities = Tools5eFields.attributes.streamFrom(entry)
                 .map(this::asAbilityEnum)
                 .toList();
-        String ability = joinConjunct(" or ", abilities);
+        String ability = abilityModifierPhrase(abilities);
 
         if (type == AppendTypeValue.abilityDc) {
             // {
@@ -251,9 +226,9 @@ public interface JsonSource extends JsonTextReplacement {
             String dcName = SourceField.name.replaceTextFrom(entry, this);
             text.add(spanWrap("abilityDc",
                     getSources().isClassic()
-                            ? "**%s save DC**: your proficiency bonus + your %s"
+                            ? "**%s save DC** = 8 + your proficiency bonus + your %s"
                                     .formatted(dcName, ability)
-                            : "**%s save DC**: %s + Proficiency Bonus"
+                            : "**%s save DC** = 8 + %s + Proficiency Bonus"
                                     .formatted(dcName, ability)));
         } else if (type == AppendTypeValue.abilityAttackMod) {
             // {
@@ -266,9 +241,9 @@ public interface JsonSource extends JsonTextReplacement {
             String attackName = SourceField.name.replaceTextFrom(entry, this);
             text.add(spanWrap("abilityAttackMod",
                     getSources().isClassic()
-                            ? "**%s attack modifier**: your proficiency bonus + your %s"
+                            ? "**%s attack modifier** = your proficiency bonus + your %s"
                                     .formatted(attackName, ability)
-                            : "**%s attack modifier**: %s + Proficiency Bonus"
+                            : "**%s attack modifier** = %s + Proficiency Bonus"
                                     .formatted(attackName, ability)));
         } else { // abilityGeneric
             List<String> inner = new ArrayList<>();
@@ -277,13 +252,24 @@ public interface JsonSource extends JsonTextReplacement {
                 inner.add("**" + name + ".**");
             }
             if (Tools5eFields.text.existsIn(entry)) {
-                Tools5eFields.text.replaceTextFrom(entry, this);
+                inner.add(Tools5eFields.text.replaceTextFrom(entry, this));
             }
             if (!abilities.isEmpty()) {
                 inner.add(ability);
             }
             text.add(spanWrap("abilityGeneric", String.join(" ", inner)));
         }
+    }
+
+    /** Mirrors 5eTools Parser.attrChooseToFull: appends "modifier", or "modifier (your choice)" for 2+ abilities. */
+    default String abilityModifierPhrase(List<String> abilities) {
+        if (abilities.isEmpty()) {
+            return "";
+        }
+        if (abilities.size() == 1) {
+            return abilities.get(0) + " modifier";
+        }
+        return joinConjunct(" or ", abilities) + " modifier (your choice)";
     }
 
     default void appendAttack(List<String> text, JsonNode entry) {
@@ -318,8 +304,10 @@ public interface JsonSource extends JsonTextReplacement {
             // this is within an existing feature description. Emit as a link
             cf.appendLink(this, text, parseState().getSource(featureType));
         } else if (parseState().inList()) {
-            // emit within an existing list item
-            cf.appendListItemText(this, text, parseState().getSource(featureType));
+            // emit a short link within the enclosing list item, and defer the full
+            // section to be rendered after the list (so the link has a real target)
+            cf.appendLink(this, text, parseState().getSource(featureType));
+            parseState().addDeferredFeature(cf);
         } else {
             // emit inline as proper section
             cf.appendText(this, text, parseState().getSource(featureType));
@@ -358,6 +346,15 @@ public interface JsonSource extends JsonTextReplacement {
             maybeAddBlankLine(text);
         }
         text.addAll(inner);
+    }
+
+    /** A recipe ingredient/equipment entry: {@code {"type":"ingredient","entry":"...","amount1":2,...}} */
+    default void appendIngredient(List<String> text, JsonNode ingredientNode) {
+        String entry = SourceField.entry.getTextOrNull(ingredientNode);
+        if (entry == null) {
+            return;
+        }
+        text.add(replaceText(resolveAmountPlaceholders(entry, ingredientNode)));
     }
 
     default void appendGallery(List<String> text, JsonNode imageNode) {
@@ -403,29 +400,74 @@ public interface JsonSource extends JsonTextReplacement {
         }
     }
 
+    default String withHardBreak(String line) {
+        return line.endsWith("  ") ? line : line + "  ";
+    }
+
     default void appendList(List<String> text, ArrayNode itemArray, ListType listType) {
-        String indent = parseState().getListIndent();
+        // Item text is indented by the enclosing list item (if any), not here
         boolean pushed = parseState().indentList();
         try {
             maybeAddBlankLine(text);
-            itemArray.forEach(e -> {
+            boolean hasPrevious = false;
+            for (JsonNode e : itemArray) {
                 List<String> item = new ArrayList<>();
                 appendToText(item, e, null);
-                if (item.size() > 0) {
-                    text.add(indent + listType.marker + item.get(0) + "  ");
+                while (!item.isEmpty() && item.get(0).isBlank()) {
                     item.remove(0);
-                    item.forEach(x -> text.add(x.isEmpty() ? "" : indent + "    " + x + "  "));
                 }
-            });
+                if (item.isEmpty()) {
+                    continue;
+                }
+                AppendTypeValue entryType = AppendTypeValue.valueFrom(e, SourceField.type);
+                boolean isCaptionedList = entryType == AppendTypeValue.list
+                        && !SourceField.name.getTextOrEmpty(e).isBlank();
+                if (entryType == AppendTypeValue.entries && isIngredientGroup(e)) {
+                    // A captioned sub-group of ingredient/equipment entries (e.g. "Cinnamon Whipped
+                    // Cream"): render tightly, like a nested unordered list, not as blank-line-separated
+                    // prose paragraphs.
+                    item.removeIf(String::isBlank);
+                }
+                if (entryType == AppendTypeValue.options || entryType == AppendTypeValue.list) {
+                    // An uncaptioned list or an options block nests under the previous item
+                    // (or stands in for this one) rather than merging onto a bullet marker.
+                    // A captioned list is its own standalone section, so it always renders
+                    // at the current level, regardless of what preceded it.
+                    if (entryType == AppendTypeValue.options || isCaptionedList) {
+                        maybeAddBlankLine(text);
+                    }
+                    String nested = (hasPrevious && !isCaptionedList) ? "    " : "";
+                    item.forEach(x -> text.add(x.isEmpty() ? "" : nested + x));
+                } else {
+                    text.add(listType.marker + withHardBreak(item.get(0)));
+                    item.remove(0);
+                    item.forEach(x -> text.add(x.isEmpty() ? "" : "    " + withHardBreak(x)));
+                }
+                hasPrevious = true;
+            }
         } finally {
             parseState().pop(pushed);
         }
     }
 
+    /** True if every element of {@code entriesNode}'s own {@code entries} array is an ingredient entry. */
+    private boolean isIngredientGroup(JsonNode entriesNode) {
+        JsonNode nested = SourceField.entries.getFrom(entriesNode);
+        if (nested == null || !nested.isArray() || nested.isEmpty()) {
+            return false;
+        }
+        for (JsonNode child : nested) {
+            if (AppendTypeValue.valueFrom(child, SourceField.type) != AppendTypeValue.ingredient) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     default void appendOptionalFeature(List<String> text, JsonNode entry, String heading) {
         maybeAddBlankLine(text);
         text.add(heading + " " + SourceField.name.replaceTextFrom(entry, this));
-        String prereq = getTextOrDefault(entry, "prerequisite", null);
+        String prereq = Tools5eFields.prerequisite.getTextOrNull(entry);
         if (prereq != null) {
             text.add("*Prerequisites* " + prereq);
         }
@@ -454,7 +496,7 @@ public interface JsonSource extends JsonTextReplacement {
     }
 
     default void appendOptions(List<String> text, JsonNode entry) {
-        String indent = parseState().getListIndent();
+        // Item text is indented by the enclosing list item (if any), not here
         boolean pushed = parseState().indentList();
         try {
             List<String> list = new ArrayList<>();
@@ -463,16 +505,16 @@ public interface JsonSource extends JsonTextReplacement {
                 appendToText(item, e, null);
                 if (item.size() > 0) {
                     StringBuilder listItem = new StringBuilder();
-                    listItem.append(indent).append("- ").append(item.get(0)).append("  ");
+                    listItem.append("- ").append(withHardBreak(item.get(0)));
                     item.remove(0);
-                    item.forEach(x -> listItem.append(x.isEmpty() ? "" : "\n" + indent + "    " + x + "  "));
+                    item.forEach(x -> listItem.append(x.isEmpty() ? "" : "\n" + "    " + withHardBreak(x)));
                     list.add(listItem.toString());
                 }
             }
 
             if (list.size() > 0) {
                 maybeAddBlankLine(text);
-                int count = intOrDefault(entry, "count", 0);
+                int count = Tools5eFields.count.intOrDefault(entry, 0);
                 text.add(String.format("Options%s:",
                         count > 0 ? " (choose " + count + ")" : ""));
                 maybeAddBlankLine(text);
@@ -492,7 +534,7 @@ public interface JsonSource extends JsonTextReplacement {
 
         String title = null;
         String id = null;
-        if (entry.has("name")) {
+        if (SourceField.name.existsIn(entry)) {
             title = replaceText(SourceField.name.getTextOrEmpty(entry));
             id = title;
         } else if (getSources().getType() == Tools5eIndexType.race) {
@@ -521,15 +563,15 @@ public interface JsonSource extends JsonTextReplacement {
     }
 
     default void appendFlowchart(List<String> text, JsonNode entry, String heading) {
-        if (entry.has("name")) {
+        if (SourceField.name.existsIn(entry)) {
             maybeAddBlankLine(text);
             text.add(heading + " " + SourceField.name.replaceTextFrom(entry, this));
         }
 
-        for (JsonNode n : entry.withArray("blocks")) {
+        for (JsonNode n : Tools5eFields.blocks.iterateArrayFrom(entry)) {
             maybeAddBlankLine(text);
             text.add("> [!flowchart] " + SourceField.name.replaceTextFrom(n, this));
-            for (JsonNode e : n.withArray("entries")) {
+            for (JsonNode e : SourceField.entries.iterateArrayFrom(n)) {
                 text.add("> " + replaceText(e.asText()));
             }
             text.add("%% %%");
@@ -538,7 +580,7 @@ public interface JsonSource extends JsonTextReplacement {
 
     default void appendQuote(List<String> text, JsonNode entry) {
         List<String> quoteText = new ArrayList<>();
-        if (entry.has("by")) {
+        if (Tools5eFields.by.existsIn(entry)) {
             String by = replaceText(Tools5eFields.by.getTextOrEmpty(entry));
             quoteText.add("[!quote] A quote from " + by + "  ");
         } else {
@@ -639,7 +681,7 @@ public interface JsonSource extends JsonTextReplacement {
     }
 
     default boolean equivalentNode(JsonNode dataNode, JsonNode existingNode) {
-        if (existingNode == null || dataNode == null || dataNode.has("_copy")) {
+        if (existingNode == null || dataNode == null || MetaFields._copy.existsIn(dataNode)) {
             return false;
         }
         for (Entry<String, JsonNode> field : iterableFields(dataNode)) {
@@ -660,11 +702,7 @@ public interface JsonSource extends JsonTextReplacement {
             return;
         }
 
-        if (type == Tools5eIndexType.charoption) {
-            // charoption is not a linkable type.
-            tui().debugf(Msg.SOMEDAY, "charoption is not yet an embeddable type: %s", entry);
-            return;
-        } else if (type.isFluffType()) {
+        if (type.isFluffType()) {
             // Fluff is not a linkable type, and is never added to the filtered index,
             // so we need to check if the material is included in other ways
             JsonNode fluffNode = index().getOrigin(key);
@@ -1133,7 +1171,7 @@ public interface JsonSource extends JsonTextReplacement {
                                 || AlignmentFields.note.existsIn(x)) {
                             return alignmentObjToFull(x);
                         } else {
-                            return alignmentListToFull(x.get("alignment"));
+                            return alignmentListToFull(AlignmentFields.alignment.getFrom(x));
                         }
                     })
                     .collect(Collectors.joining(" or "));
@@ -1216,11 +1254,11 @@ public interface JsonSource extends JsonTextReplacement {
     }
 
     default String monsterCr(JsonNode monster) {
-        if (monster.has("cr")) {
+        if (Tools5eFields.cr.existsIn(monster)) {
             JsonNode crNode = Tools5eFields.cr.getFrom(monster);
             if (crNode.isTextual()) {
                 return crNode.asText();
-            } else if (crNode.has("cr")) {
+            } else if (Tools5eFields.cr.existsIn(crNode)) {
                 return Tools5eFields.cr.getFrom(crNode).asText();
             } else {
                 tui().errorf("Unable to parse cr value from %s", crNode.toPrettyString());
@@ -1384,6 +1422,224 @@ public interface JsonSource extends JsonTextReplacement {
                         strValue);
     }
 
+    /** Fractional part (as it appears after the decimal point, e.g. "5" for 0.5) to its word form. */
+    Map<String, String> FRACTION_WORDS = Map.ofEntries(
+            Map.entry("125", "one-eighth"),
+            Map.entry("2", "one-fifth"),
+            Map.entry("25", "one-quarter"),
+            Map.entry("375", "three-eighths"),
+            Map.entry("4", "two-fifths"),
+            Map.entry("5", "one-half"),
+            Map.entry("6", "three-fifths"),
+            Map.entry("625", "five-eighths"),
+            Map.entry("75", "three-quarters"),
+            Map.entry("8", "four-fifths"),
+            Map.entry("875", "seven-eighths"));
+
+    /** Fractional part (as it appears after the decimal point) to its vulgar-fraction glyph. */
+    Map<String, String> FRACTION_GLYPHS = Map.ofEntries(
+            Map.entry("125", "⅛"),
+            Map.entry("2", "⅕"),
+            Map.entry("25", "¼"),
+            Map.entry("375", "⅜"),
+            Map.entry("4", "⅖"),
+            Map.entry("5", "½"),
+            Map.entry("6", "⅗"),
+            Map.entry("625", "⅝"),
+            Map.entry("75", "¾"),
+            Map.entry("8", "⅘"),
+            Map.entry("875", "⅞"));
+
+    /**
+     * Matches a fractional part not in the direct lookup table against the thirds/sixths
+     * tolerance table (2-decimal rounding), as the reference's recursive fallback does.
+     * Returns null when nothing matches.
+     */
+    default String fractionRemainderWord(String postDotRaw, boolean asGlyph) {
+        double asNum = Double.parseDouble("0." + postDotRaw);
+        String rounded = String.format("%.2f", asNum);
+        if (rounded.equals(String.format("%.2f", 1.0 / 3))) {
+            return asGlyph ? "⅓" : "one-third";
+        }
+        if (rounded.equals(String.format("%.2f", 2.0 / 3))) {
+            return asGlyph ? "⅔" : "two-thirds";
+        }
+        if (rounded.equals(String.format("%.2f", 1.0 / 6))) {
+            return asGlyph ? "⅙" : "one-sixth";
+        }
+        if (rounded.equals(String.format("%.2f", 5.0 / 6))) {
+            return asGlyph ? "⅚" : "five-sixths";
+        }
+        return null;
+    }
+
+    default double roundValue(double value) {
+        return Math.round(value);
+    }
+
+    default double floorValue(double value) {
+        return Math.floor(value);
+    }
+
+    default double ceilingValue(double value) {
+        return Math.ceil(value);
+    }
+
+    /**
+     * Extended number-to-words conversion supporting hyphenated two-digit compounds (21 -> "twenty-one")
+     * and a decimal/fractional word form (e.g. 1.5 -> "one and one-half"). Magnitude >= 100 falls back
+     * to the plain numeral, matching the reference (`Parser.numberToText`). Does not replace or alter
+     * {@link #numberToText(int)}.
+     */
+    default String numberToText(double value) {
+        double abs = Math.abs(value);
+        if (abs >= 100) {
+            return isWholeNumber(value) ? String.valueOf((long) value) : String.valueOf(value);
+        }
+        String prefix = value < 0 ? "negative " : "";
+        if (isWholeNumber(abs)) {
+            return prefix + integerToTextWithCompounds((int) abs);
+        }
+
+        long wholePart = (long) abs;
+        String postDotRaw = stripTrailingZeros(abs);
+        String fractionWord = FRACTION_WORDS.get(postDotRaw);
+        if (fractionWord == null) {
+            fractionWord = fractionRemainderWord(postDotRaw, false);
+        }
+        if (fractionWord == null) {
+            // No recognized fraction: fall back to the plain decimal value
+            return prefix + abs;
+        }
+        return wholePart == 0
+                ? prefix + fractionWord
+                : prefix + integerToTextWithCompounds((int) wholePart) + " and " + fractionWord;
+    }
+
+    /** Like {@link #numberToText(int)}, but with hyphenated two-digit compounds (21 -> "twenty-one"). */
+    default String integerToTextWithCompounds(int abs) {
+        if (abs < 21 || abs % 10 == 0 || abs >= 100) {
+            return numberToText(abs);
+        }
+        int tens = (abs / 10) * 10;
+        int ones = abs % 10;
+        return numberToText(tens) + "-" + numberToText(ones);
+    }
+
+    /**
+     * Converts a decimal value to its vulgar-fraction display form, porting `Parser.numberToVulgar`.
+     * Integers pass through unchanged, as a plain string. A recognized fractional part (direct lookup
+     * or thirds/sixths tolerance match) renders as {@code <integer-part><glyph>} (empty integer part
+     * omitted, e.g. "½" not "0½"). An unrecognized fractional part falls back to the plain decimal value
+     * (the GCD-based arbitrary-fraction fallback is out of scope). Negative values prefix "-" to the
+     * integer part only (e.g. -0.5 -> "-½", -1.5 -> "-1½").
+     */
+    default String numberToVulgar(double value) {
+        if (isWholeNumber(value)) {
+            return String.valueOf((long) value);
+        }
+
+        boolean isNeg = value < 0;
+        double abs = Math.abs(value);
+        long wholePart = (long) abs;
+        String preDot = (isNeg ? "-" : "") + (wholePart == 0 ? "" : wholePart);
+
+        String postDotRaw = stripTrailingZeros(abs);
+        String glyph = FRACTION_GLYPHS.get(postDotRaw);
+        if (glyph == null) {
+            glyph = fractionRemainderWord(postDotRaw, true);
+        }
+        return glyph == null ? String.valueOf(value) : preDot + glyph;
+    }
+
+    /**
+     * Resolves a `{=key/modifiers}`-style placeholder body against a value lookup, applying each
+     * modifier character in literal left-to-right order as written (not reordered):
+     * <ul>
+     * <li>{@code r}/{@code f}/{@code c} — round/floor/ceiling the numeric value.</li>
+     * <li>{@code v} — convert to vulgar-fraction display form.</li>
+     * <li>{@code x} — convert to words.</li>
+     * <li>{@code l}/{@code t}/{@code u} — lowercase/title-case/uppercase the current (stringified) value.</li>
+     * <li>{@code a} — render "a"/"an" based on the current value's leading character.</li>
+     * </ul>
+     * A missing/null looked-up value for {@code key} throws {@link IllegalArgumentException}.
+     *
+     * @param key the value-lookup key (e.g. "amount1")
+     * @param modifiers the modifier characters, in the literal order to apply them (may be empty)
+     * @param valueLookup supplies the numeric value for a given key
+     */
+    default String resolveAmountModifiers(String key, String modifiers, Map<String, Double> valueLookup) {
+        Double looked = valueLookup.get(key);
+        if (looked == null) {
+            throw new IllegalArgumentException("Missing value for \"" + key + "\" while resolving modifiers");
+        }
+
+        double numeric = looked;
+        String text = null;
+        for (int i = 0; i < modifiers.length(); i++) {
+            char m = modifiers.charAt(i);
+            switch (m) {
+                case 'r' -> numeric = roundValue(numeric);
+                case 'f' -> numeric = floorValue(numeric);
+                case 'c' -> numeric = ceilingValue(numeric);
+                case 'v' -> text = numberToVulgar(numeric);
+                case 'x' -> text = numberToText(numeric);
+                case 'l' -> text = currentText(text, numeric).toLowerCase();
+                case 't' -> text = toTitleCase(currentText(text, numeric));
+                case 'u' -> text = currentText(text, numeric).toUpperCase();
+                case 'a' -> text = articleFor(currentText(text, numeric));
+                default -> throw new IllegalArgumentException("Unhandled modifier \"" + m + "\" for \"" + key + "\"");
+            }
+        }
+        return text != null ? text : currentText(null, numeric);
+    }
+
+    /**
+     * Resolves every {@code {=amountN}} or {@code {=amountN/modifiers}} placeholder in {@code text}
+     * against the numeric {@code amountN} fields of {@code sourceNode}, in the same syntax and literal
+     * left-to-right modifier order as {@link #resolveAmountModifiers(String, String, Map)}.
+     */
+    default String resolveAmountPlaceholders(String text, JsonNode sourceNode) {
+        if (!AMOUNT_PLACEHOLDER.matcher(text).find()) {
+            return text;
+        }
+        Map<String, Double> valueLookup = new HashMap<>();
+        sourceNode.fieldNames().forEachRemaining(name -> {
+            JsonNode value = sourceNode.get(name);
+            if (name.startsWith("amount") && value.isNumber()) {
+                valueLookup.put(name, value.asDouble());
+            }
+        });
+        return AMOUNT_PLACEHOLDER.matcher(text).replaceAll((match) -> {
+            String key = match.group(1);
+            String modifiers = match.group(2) == null ? "" : match.group(2);
+            return resolveAmountModifiers(key, modifiers, valueLookup);
+        });
+    }
+
+    /** The current stringified value: the prior text form if one exists, else the numeric value as text. */
+    private static String currentText(String text, double numeric) {
+        if (text != null) {
+            return text;
+        }
+        return isWholeNumber(numeric) ? String.valueOf((long) numeric) : String.valueOf(numeric);
+    }
+
+    private static boolean isWholeNumber(double value) {
+        return value == Math.floor(value) && !Double.isInfinite(value);
+    }
+
+    /** The digits after the decimal point, with no trailing zeros (e.g. 1.50 -> "5"). */
+    private static String stripTrailingZeros(double value) {
+        String s = String.valueOf(value);
+        int dot = s.indexOf('.');
+        String postDot = s.substring(dot + 1);
+        while (postDot.endsWith("0") && postDot.length() > 1) {
+            postDot = postDot.substring(0, postDot.length() - 1);
+        }
+        return postDot;
+    }
+
     default String damageTypeToFull(String dmgType) {
         if (!isPresent(dmgType)) {
             return "";
@@ -1432,7 +1688,8 @@ public interface JsonSource extends JsonTextReplacement {
         // Parser.FEAT_CATEGORY_TO_FULL
         // Parser.OPT_FEATURE_TYPE_TO_FULL
         return switch (featureType.toUpperCase()) {
-            case "D" -> "Dragonmark";
+            case "D" -> "Dragonmark Feat";
+            case "DG" -> "Dark Gift Feat";
             case "EB" -> "Epic Boon Feat";
             case "FS" -> "Fighting Style Feat";
             case "G" -> "General Feat";
@@ -1453,6 +1710,7 @@ public interface JsonSource extends JsonTextReplacement {
             case "FS:P" -> "Fighting Style, Paladin";
             case "FS:R" -> "Fighting Style, Ranger";
             case "PB" -> "Pact Boon";
+            case "PPACT" -> "Planar Pact Feat";
             case "OR" -> "Onomancy Resonant";
             case "RN" -> "Rune Knight Rune";
             case "AF" -> "Alchemical Formula";
@@ -1559,6 +1817,10 @@ public interface JsonSource extends JsonTextReplacement {
         public String nodeName() {
             return altName == null ? name() : altName;
         }
+
+        public AbilityScores.AbilityScore toAbilityScore(JsonNode source) {
+            return new AbilityScores.AbilityScore(intOrDefault(source, 10), null);
+        }
     }
 
     enum Tools5eFields implements JsonNodeReader {
@@ -1571,9 +1833,11 @@ public interface JsonSource extends JsonTextReplacement {
         appliesTo,
         attributes,
         basicRules,
+        blocks, // flowchart
         by,
         className,
         classSource,
+        columns, // list
         condition, // speed, ac
         count,
         cr,
@@ -1599,8 +1863,10 @@ public interface JsonSource extends JsonTextReplacement {
         optionalfeature,
         otherSources,
         parentSource,
+        prerequisite,
         prop, // statblock
         race,
+        referenceSources,
         regionalEffects, // legendary group
         shortName,
         size,
@@ -1699,6 +1965,7 @@ public interface JsonSource extends JsonTextReplacement {
         item,
         itemSpell,
         itemSub,
+        ingredient,
 
         // images
         image,
@@ -1731,13 +1998,7 @@ public interface JsonSource extends JsonTextReplacement {
         }
 
         static AppendTypeValue valueFrom(JsonNode source, JsonNodeReader field) {
-            String textOrNull = field.getTextOrNull(source);
-            if (textOrNull == null) {
-                return null;
-            }
-            return Stream.of(AppendTypeValue.values())
-                    .filter((t) -> t.matches(textOrNull))
-                    .findFirst().orElse(null);
+            return JsonNodeReader.FieldValue.valueFrom(field.getTextOrNull(source), AppendTypeValue.class);
         }
     }
 }

@@ -4,6 +4,8 @@ on:
     - cron: '0 2 * * 1'  # Mondays at 2 AM UTC
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   clear_cache:
     runs-on: ubuntu-latest
@@ -14,7 +16,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cutoff=$(date -d '14 days ago' +%s)
+          cutoff=$(date -d '5 days ago' +%s)
   
           gh api \
             -H "Accept: application/vnd.github+json" \
@@ -38,8 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       cache_key: ${{ steps.data_cache.outputs.cache_key }}
+    permissions:
+      actions: write
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: data_cache
         uses: ./.github/actions/data-cache

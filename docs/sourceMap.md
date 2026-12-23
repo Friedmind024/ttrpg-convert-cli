@@ -24,6 +24,8 @@ _Support content creators. Only use or include sources that you own._
 | ALCoS | Adventurers League: Curse of Strahd | reference |
 | ALEE | Adventurers League: Elemental Evil | reference |
 | ALRoD | Adventurers League: Rage of Demons | reference |
+| AU | Arcana Unleashed | book |
+| AUD | Arcana Unleashed: Deadfall | adventure |
 | AWM | Adventure with Muk | book |
 | AZfyT | A Zib for your Thoughts | adventure |
 | AitFR | Adventures in the Forgotten Realms | reference |
@@ -36,13 +38,16 @@ _Support content creators. Only use or include sources that you own._
 | BGDIA | Baldur's Gate: Descent Into Avernus | adventure |
 | BGG | Bigby Presents: Glory of the Giants | book |
 | BMT | The Book of Many Things | book |
+| BQDD | Borderlands Quest: Dagger Danger! | adventure |
 | BQGT | Borderlands Quest: Goblin Trouble | adventure |
 | CM | Candlekeep Mysteries | adventure |
 | CRCotN | Critical Role: Call of the Netherdeep | adventure |
+| CaBoMP | Crochet: A Book of Many Patterns | book |
 | CoA | Chains of Asmodeus | adventure |
 | CoS | Curse of Strahd | adventure |
 | DC | Divine Contention | adventure |
 | DD | Dangerous Designs | adventure |
+| DDE | World of Warcraft: Deadmines Dungeon | adventure |
 | DIP | Dragon of Icespire Peak | adventure |
 | DMG | Dungeon Master's Guide | book |
 | DMTCRG | The Deck of Many Things: Card Reference Guide | book |
@@ -89,6 +94,7 @@ _Support content creators. Only use or include sources that you own._
 | HF | Heroes' Feast | book |
 | HFDoMM | Heroes' Feast: The Deck of Many Morsels | reference |
 | HFFotM | Heroes' Feast Flavors of the Multiverse | book |
+| HFLotT | Heroes' Feast: Legends of the Table | book |
 | HFStCM | Heroes' Feast: Saving the Children's Menu | adventure |
 | HWAitW | Humblewood: Adventure in the Wood | reference |
 | HWCS | Humblewood Campaign Setting | reference |
@@ -96,6 +102,7 @@ _Support content creators. Only use or include sources that you own._
 | HoL | The House of Lament | adventure |
 | HotB | Heroes of the Borderlands | adventure |
 | HotDQ | Hoard of the Dragon Queen | adventure |
+| ICC | World of Warcraft: Icecrown Citadel | adventure |
 | IDRotF | Icewind Dale: Rime of the Frostmaiden | adventure |
 | IMR | Infernal Machine Rebuild | adventure |
 | JttRC | Journeys through the Radiant Citadel | adventure |
@@ -108,7 +115,7 @@ _Support content creators. Only use or include sources that you own._
 | LR | Locathah Rising | adventure |
 | LRDT | Red Dragon's Tale: A LEGO Adventure | adventure |
 | LoX | Light of Xaryxis | adventure |
-| MCV1SC | Monstrous Compendium Volume 1: Spelljammer Creatures | reference |
+| MCV1SC | Monstrous Compendium Volume 1: Spelljammer Creatures | book |
 | MCV2DC | Monstrous Compendium Volume 2: Dragonlance Creatures | reference |
 | MCV3MC | Monstrous Compendium Volume 3: Minecraft Creatures | reference |
 | MCV4EC | Monstrous Compendium Volume 4: Eldraine Creatures | book |
@@ -134,6 +141,7 @@ _Support content creators. Only use or include sources that you own._
 | OoW | The Orrery of the Wanderer | adventure |
 | OotA | Out of the Abyss | adventure |
 | PHB | Player's Handbook | book |
+| PL | Project_Lamordia | book |
 | PSA | Plane Shift: Amonkhet | reference |
 | PSD | Plane Shift: Dominaria | reference |
 | PSI | Plane Shift: Innistrad | reference |
@@ -145,8 +153,10 @@ _Support content creators. Only use or include sources that you own._
 | PiP | Peril in Pinegrove | adventure |
 | PotA | Princes of the Apocalypse | adventure |
 | QftIS | Quests from the Infinite Staircase | adventure |
+| RHW | Ravenloft: The Horrors Within | book |
 | RMBRE | The Lost Dungeon of Rickedness: Big Rick Energy | adventure |
 | RMR | Dungeons & Dragons vs. Rick and Morty: Basic Rules | book |
+| RWG | Red Wizards' Gambit | adventure |
 | RoT | The Rise of Tiamat | adventure |
 | RoTOS | The Rise of Tiamat Online Supplement | reference |
 | RtG | Return to Glory | adventure |
@@ -169,6 +179,7 @@ _Support content creators. Only use or include sources that you own._
 | SatO | Sigil and the Outlands | book |
 | ScoEE | Scions of Elemental Evil | adventure |
 | SjA | Spelljammer Academy | adventure |
+| SoS | Shadows of Sithicus | adventure |
 | TCE | Tasha's Cauldron of Everything | book |
 | TD | Tarot Deck | book |
 | TLK | The Lost Kenku | adventure |
@@ -197,6 +208,7 @@ _Support content creators. Only use or include sources that you own._
 | WBtW | The Wild Beyond the Witchlight | adventure |
 | WDH | Waterdeep: Dragon Heist | adventure |
 | WDMM | Waterdeep: Dungeon of the Mad Mage | adventure |
+| WoW | D&D: World of Warcraft | book |
 | WttHC | Stranger Things: Welcome to the Hellfire Club | adventure |
 | XDMG | Dungeon Master's Guide (2024) | book |
 | XGE | Xanathar's Guide to Everything | book |
@@ -205,6 +217,7 @@ _Support content creators. Only use or include sources that you own._
 | XPHB | Player's Handbook (2024) | book |
 | XSAC | Sage Advice Compendium (2025) | book |
 | XScreen | Dungeon Master's Screen (2024) | book |
+| XScreenRHW | Dungeon Master's Screen; Ravenloft: The Horrors Within | book |
 
 ### 5eTools Alternate abbreviation mapping
 

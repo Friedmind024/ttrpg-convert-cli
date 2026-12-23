@@ -1,6 +1,5 @@
 package dev.ebullient.convert.tools.dnd5e;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -8,7 +7,6 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
@@ -33,38 +31,32 @@ public class Json2QuteDeity extends Json2QuteCommon {
     protected Tools5eQuteBase buildQuteResource() {
         Tags tags = new Tags(getSources());
 
-        String pantheon = getTextOrDefault(rootNode, "pantheon", null);
+        String pantheon = DeityFields.pantheon.getTextOrDefault(rootNode, null);
         if (pantheon != null) {
             tags.add("deity", pantheon);
         }
 
-        List<String> domains = new ArrayList<>();
-        if (rootNode.has("domains")) {
-            rootNode.withArray("domains").forEach(d -> {
-                String domain = d.asText();
-                tags.add("domain", domain);
-                domains.add(domain);
-            });
-        }
+        List<String> domains = DeityFields.domains.getListOfStrings(rootNode, tui());
+        domains.forEach(d -> tags.add("domain", d));
 
-        return new QuteDeity(sources,
+        return new QuteDeity(getSources(),
                 getName(),
                 getSourceText(getSources()),
-                DeityField.altNames.replaceTextFromList(rootNode, this),
+                DeityFields.altNames.replaceTextFromList(rootNode, this),
                 pantheon,
-                dietyAlignment(),
-                replaceText(DeityField.title.getTextOrEmpty(rootNode)),
-                replaceText(DeityField.category.getTextOrEmpty(rootNode)),
+                deityAlignment(),
+                replaceText(DeityFields.title.getTextOrEmpty(rootNode)),
+                replaceText(DeityFields.category.getTextOrEmpty(rootNode)),
                 String.join(", ", domains),
-                replaceText(DeityField.province.getTextOrEmpty(rootNode)),
-                replaceText(DeityField.symbol.getTextOrEmpty(rootNode)),
+                replaceText(DeityFields.province.getTextOrEmpty(rootNode)),
+                replaceText(DeityFields.symbol.getTextOrEmpty(rootNode)),
                 getSymbolImage(),
                 getText("##"),
                 tags);
     }
 
-    String dietyAlignment() {
-        ArrayNode a1 = rootNode.withArray("alignment");
+    String deityAlignment() {
+        ArrayNode a1 = DeityFields.alignment.readArrayFrom(rootNode);
         if (a1.size() == 0) {
             return "Unaligned";
         }
@@ -73,14 +65,8 @@ public class Json2QuteDeity extends Json2QuteCommon {
     }
 
     ImageRef getSymbolImage() {
-        if (rootNode.has("symbolImg")) {
-            JsonNode symbolImg = rootNode.get("symbolImg");
-            try {
-                JsonMediaHref mediaHref = mapper().treeToValue(symbolImg, JsonMediaHref.class);
-                return buildImageRef(mediaHref, getImagePath());
-            } catch (JsonProcessingException | IllegalArgumentException e) {
-                tui().errorf("Unable to read media reference from %s", symbolImg.toPrettyString());
-            }
+        if (DeityFields.symbolImg.existsIn(rootNode)) {
+            return readImageRef(DeityFields.symbolImg.getFrom(rootNode));
         }
         return null;
     }
@@ -99,8 +85,8 @@ public class Json2QuteDeity extends Json2QuteCommon {
                 .comparing(k -> TtrpgConfig.sourcePublicationDate(k));
 
         Function<Tuple, String> deityKey = n -> {
-            String name = DeityField.reprintAlias.getTextOrDefault(n.node, SourceField.name.getTextOrEmpty(n.node));
-            String pantheon = DeityField.pantheon.getTextOrEmpty(n.node);
+            String name = DeityFields.reprintAlias.getTextOrDefault(n.node, SourceField.name.getTextOrEmpty(n.node));
+            String pantheon = DeityFields.pantheon.getTextOrEmpty(n.node);
             return (name + "-" + pantheon).toLowerCase();
         };
 
@@ -148,12 +134,15 @@ public class Json2QuteDeity extends Json2QuteCommon {
         return keepers.entrySet().stream().map(e -> e.getValue().key).toList();
     }
 
-    public enum DeityField implements JsonNodeReader {
+    public enum DeityFields implements JsonNodeReader {
+        alignment,
         altNames,
         category,
+        domains,
         pantheon,
         province,
         symbol,
+        symbolImg,
         title,
         reprintAlias
     }

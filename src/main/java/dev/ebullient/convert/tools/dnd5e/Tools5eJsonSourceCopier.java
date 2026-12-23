@@ -31,6 +31,7 @@ public class Tools5eJsonSourceCopier extends JsonSourceCopier<Tools5eIndexType> 
     private static final List<String> _MERGE_REQUIRES_PRESERVE_BASE = List.of(
             "page",
             "otherSources",
+            "referenceSources",
             "srd",
             "srd52",
             "basicRules",
@@ -745,5 +746,15 @@ public class Tools5eJsonSourceCopier extends JsonSourceCopier<Tools5eIndexType> 
                 return "cha";
         }
         throw new IllegalArgumentException("Unknown skill: " + skill);
+    }
+
+    int intOrThrow(JsonNode source, String key) {
+        JsonNode result = source.get(key);
+        if (result == null || !result.canConvertToInt()) {
+            tui().errorf("Missing required field, or field is not a number. Key: %s; value: %s; from %s: %s",
+                    key, result, getSources(), source);
+            return -999;
+        }
+        return result.asInt();
     }
 }

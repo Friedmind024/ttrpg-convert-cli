@@ -128,6 +128,7 @@ Some 5eTools data types have fluff images.  These templates include those images
 - [images-monster2md.txt](images-monster2md.txt)
 - [images-object2md.txt](images-object2md.txt)
 - [images-race2md.txt](images-race2md.txt)
+- [images-recipe2md.txt](images-recipe2md.txt)
 - [images-spell2md.txt](images-spell2md.txt)
 - [images-vehicle2md.txt](images-vehicle2md.txt)
 
@@ -181,12 +182,9 @@ Raw types are [here](../../../docs/templates/dnd5e/QuteMonster/SavesAndSkills.md
 ### Splitting Strings in Frontmatter
 
 ```md
-{#if resource.conditionImmune}
-conditionImmunities:
-{#for condition in resource.conditionImmune.split(", ?")}
-- "{condition}"
+{#for x in resource.commaString.split(", ?")}
+- "{x}"
 {/for}
-{/if}
 ```
 
 ### Display as JSON

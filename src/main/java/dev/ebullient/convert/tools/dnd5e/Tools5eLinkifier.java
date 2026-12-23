@@ -7,8 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.ebullient.convert.config.TtrpgConfig;
 import dev.ebullient.convert.io.Tui;
 import dev.ebullient.convert.tools.JsonTextConverter.SourceField;
-import dev.ebullient.convert.tools.dnd5e.Json2QuteClass.SubclassKeyData;
-import dev.ebullient.convert.tools.dnd5e.Json2QuteDeity.DeityField;
+import dev.ebullient.convert.tools.dnd5e.Json2QuteDeity.DeityFields;
 import dev.ebullient.convert.tools.dnd5e.Json2QuteMonster.MonsterType;
 import dev.ebullient.convert.tools.dnd5e.JsonSource.Tools5eFields;
 import dev.ebullient.convert.tools.dnd5e.OptionalFeatureIndex.OptionalFeatureType;
@@ -188,6 +187,15 @@ public class Tools5eLinkifier {
             case deity -> linkDeity(linkText, key);
             case subclass -> linkSubclass(linkText, key);
             case variantrule -> linkVariantRules(linkText, key);
+            case table, tableGroup -> {
+                if (index.isIncluded(key)) {
+                    index.recordTableReference(key);
+                }
+                JsonNode node = index.getNode(key);
+                yield linkOrText(linkText, key,
+                        getRelativePath(type),
+                        fixFileName(decoratedName(type, node), linkSource.primarySource(), type));
+            }
             default -> {
                 JsonNode node = index.getNode(key);
                 yield linkOrText(linkText, key,
@@ -212,11 +220,17 @@ public class Tools5eLinkifier {
         String cardName = cardSources.getName();
         String deckName = IndexFields.set.getTextOrThrow(node).trim();
 
+        // The deck may have been reprinted; resolve the alias so the filename matches the actual deck file
+        String deckKey = CardKeyData.fromKey(cardKey).toParentKey().toKey();
+        String resolvedDeckKey = index.getAliasOrDefault(deckKey);
+        Tools5eSources deckSources = resolvedDeckKey != null ? Tools5eSources.findSources(resolvedDeckKey) : null;
+        String deckSource = deckSources != null ? deckSources.primarySource() : cardSources.primarySource();
+
         return "[%s](%s%s/%s.md#%s)".formatted(
                 linkText,
                 index.compendiumVaultRoot(),
                 getRelativePath(Tools5eIndexType.deck),
-                fixFileName(deckName, cardSources.primarySource(), Tools5eIndexType.card),
+                fixFileName(deckName, deckSource, Tools5eIndexType.card),
                 cardName.replace(" ", "%20"));
     }
 
@@ -358,7 +372,7 @@ public class Tools5eLinkifier {
         String name = deitySources.getName();
         String source = deitySources.primarySource();
         JsonNode node = deitySources.findNode();
-        String pantheon = DeityField.pantheon.getTextOrEmpty(node);
+        String pantheon = DeityFields.pantheon.getTextOrEmpty(node);
         String suffix = "";
         switch (pantheon.toLowerCase()) {
             case "exandria" -> {
@@ -383,13 +397,15 @@ public class Tools5eLinkifier {
     }
 
     public String getSubclassResource(String subclassKey) {
-        SubclassKeyData subclassData = new SubclassKeyData(subclassKey);
+        SubclassKeyData subclassData = SubclassKeyData.fromKey(subclassKey);
         return getSubclassResource(subclassData.name(),
                 subclassData.parentName(), subclassData.parentSource(),
                 subclassData.itemSource());
     }
 
     public String getSubclassResource(String subclass, String parentClass, String classSource, String subclassSource) {
+        // Resolve classSource through reprints (e.g., PHB → XPHB when PHB class is reprinted)
+        classSource = index.resolveClassSource(parentClass, classSource);
         String parentFile = Tui.slugify(parentClass);
         String defaultSource = Tools5eIndexType.classtype.defaultOutputSource();
         if (!classSource.equalsIgnoreCase(defaultSource) &&

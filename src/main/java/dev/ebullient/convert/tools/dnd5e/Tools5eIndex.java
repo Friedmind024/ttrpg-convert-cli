@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,12 +36,12 @@ import dev.ebullient.convert.tools.MarkdownConverter;
 import dev.ebullient.convert.tools.ToolsIndex;
 import dev.ebullient.convert.tools.dnd5e.HomebrewIndex.HomebrewFields;
 import dev.ebullient.convert.tools.dnd5e.HomebrewIndex.HomebrewMetaTypes;
-import dev.ebullient.convert.tools.dnd5e.Json2QuteClass.SubclassFeatureKeyData;
 import dev.ebullient.convert.tools.dnd5e.Json2QuteItem.ItemField;
 import dev.ebullient.convert.tools.dnd5e.Json2QuteRace.RaceFields;
 import dev.ebullient.convert.tools.dnd5e.OptionalFeatureIndex.OptionalFeatureType;
 import dev.ebullient.convert.tools.dnd5e.SkillOrAbility.CustomSkillOrAbility;
 import dev.ebullient.convert.tools.dnd5e.SpellSchool.CustomSpellSchool;
+import dev.ebullient.convert.tools.dnd5e.Tools5eIndexType.IndexFields;
 
 public class Tools5eIndex implements JsonSource, ToolsIndex {
     private static Tools5eIndex instance;
@@ -73,6 +74,8 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
 
     private final Map<String, String> aliases = new TreeMap<>(); // --index
     private final Map<String, String> reprints = new TreeMap<>(); // --index
+    /** Keys dropped because they are flagged as reprinted (isReprinted) but have no alias to a newer version */
+    private final Set<String> droppedReprints = new HashSet<>();
     private final Map<String, String> subraceMap = new TreeMap<>(); // --index
     private final Map<String, String> nameToLink = new HashMap<>();
 
@@ -82,6 +85,9 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
 
     // Legendary group key -> monster keys that reference it
     private final Map<String, Set<String>> legendaryGroupMonsters = new HashMap<>();
+
+    // Table keys that are actually linked from included (non-table) content
+    private final Set<String> referencedTableKeys = new HashSet<>();
 
     private final Set<String> unresolvableKeys = new TreeSet<>();
     private final Map<String, SkillOrAbility> resolvedSkills = new HashMap<>();
@@ -147,6 +153,8 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         Tools5eIndexType.objectFluff.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.optionalfeatureFluff.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.raceFluff.withArrayFrom(node, this::addToIndex);
+        Tools5eIndexType.charoptionFluff.withArrayFrom(node, this::addToIndex);
+        Tools5eIndexType.recipeFluff.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.rewardFluff.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.spellFluff.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.subclassFluff.withArrayFrom(node, this::addToIndex);
@@ -200,6 +208,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         // templated types
 
         Tools5eIndexType.background.withArrayFrom(node, this::addToIndex);
+        Tools5eIndexType.charoption.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.classtype.withArrayFrom(node, "class", this::addToIndex);
         Tools5eIndexType.deck.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.deity.withArrayFrom(node, this::addToIndex);
@@ -211,6 +220,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         Tools5eIndexType.monster.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.object.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.race.withArrayFrom(node, this::addToIndex);
+        Tools5eIndexType.recipe.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.reward.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.spell.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.trap.withArrayFrom(node, this::addToIndex);
@@ -218,9 +228,13 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
 
         Tools5eIndexType.adventure.withArrayFrom(node, this::addToIndex);
         Tools5eIndexType.book.withArrayFrom(node, this::addToIndex);
+        if (homebrew == null) {
+            Tools5eIndexType.adventureData.withArrayFrom(node, this::addToIndex);
+            Tools5eIndexType.bookData.withArrayFrom(node, this::addToIndex);
+        }
 
         // 5e tools book/adventure data
-        if (node.has("data") && !filename.isEmpty()) {
+        if (Tools5eFields.data.existsIn(node) && !filename.isEmpty()) {
             int slash = filename.indexOf('/');
             int dot = filename.indexOf('.');
             String basename = filename.substring(slash < 0 ? 0 : slash + 1, dot < 0 ? filename.length() : dot);
@@ -271,11 +285,12 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
             }
             case subclass -> {
                 // add alias with subclass shortname
-                String lookupKey = Tools5eIndexType.getSubclassKey(
+                String lookupKey = new SubclassKeyData(
+                        Tools5eFields.shortName.getTextOrEmpty(node),
                         Tools5eFields.className.getTextOrEmpty(node),
                         Tools5eFields.classSource.getTextOrEmpty(node),
-                        Tools5eFields.shortName.getTextOrEmpty(node),
-                        SourceField.source.getTextOrEmpty(node));
+                        SourceField.source.getTextOrEmpty(node))
+                        .toKey();
                 addAlias(lookupKey, key);
                 classFeatures.put(key, new HashSet<>());
             }
@@ -308,6 +323,22 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
             case itemGroup -> {
                 addAlias(key.replace("itemgroup|", "item|"), key);
             }
+            case card -> {
+                // alias field maps alternate names (e.g. "Vizier" for "Sage") to the canonical card key
+                String cardName = SourceField.name.getTextOrThrow(node).toLowerCase();
+                String cardSource = SourceField.source.getTextOrEmpty(node).toLowerCase();
+                String cardDefaultSrc = Tools5eIndexType.card.defaultSourceString().toLowerCase();
+                for (JsonNode aliasNode : IndexFields.alias.iterateArrayFrom(node)) {
+                    String cardAlias = aliasNode.asText().trim().toLowerCase();
+                    String cardAliasKey = key.replace(cardName, cardAlias);
+                    addAlias(cardAliasKey, key);
+                    // also register alias for the default source so sourceless references resolve correctly
+                    if (!cardSource.equals(cardDefaultSrc)) {
+                        String defaultAliasKey = cardAliasKey.replace("|" + cardSource, "|" + cardDefaultSrc);
+                        aliases.putIfAbsent(defaultAliasKey, key);
+                    }
+                }
+            }
             default -> {
             }
         }
@@ -323,22 +354,122 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         // we're finished with discovery of official/homebrew sources
         prepared.set(true);
 
-        tui().verbosef("Adding default aliases");
-
-        // Add missing/frequently-used aliases
-        TtrpgConfig.addDefaultAliases(aliases);
-        TtrpgConfig.addReferenceEntries((n) -> addToIndex(Tools5eIndexType.reference, n));
-
-        // Properly import homebrew sources
-        tui().infof(Msg.BREW, "Importing homebrew sources");
-        homebrewIndex.importBrew(this::importHomebrewTree);
-        tui().verbosef(Msg.BREW, "Finished with homebrew sources");
+        addDefaultAliasesAndReferences();
+        importHomebrewSources();
 
         tui().debugf("Preparing index using configuration:\n%s", Tui.jsonStringify(config));
 
         // Add subraces to index
         defineSubraces();
 
+        List<Tuple> deities = resolveCopiesAndLinkSources();
+
+        tui().progressf("Applying source filters");
+        filteredIndex = new HashMap<>(nodeIndex.size());
+        BiConsumer<Msg, String> logThis = (msgType, msg) -> {
+            if (msgType == Msg.TARGET) {
+                tui().debugf(msgType, msg);
+            } else {
+                tui().logf(msgType, msg);
+            }
+        };
+
+        applySourceFilters(logThis);
+        filterLegendaryGroups(logThis);
+        filterClassFeatures(logThis);
+        pruneUnusedOptionalFeatures(logThis);
+        resolveDeities(deities);
+
+        // And finally, create an index of classes/subclasses/feats for spells
+        // based on included sources & avaiable spells.
+        spellIndex.buildSpellIndex(filteredIndex.values());
+    }
+
+    private void addDefaultAliasesAndReferences() {
+        tui().verbosef("Adding default aliases");
+
+        // Add missing/frequently-used aliases
+        TtrpgConfig.addDefaultAliases(aliases);
+        TtrpgConfig.addReferenceEntries((n) -> addToIndex(Tools5eIndexType.reference, n));
+    }
+
+    private void importHomebrewSources() {
+        // Properly import homebrew sources
+        tui().infof(Msg.BREW, "Importing homebrew sources");
+        homebrewIndex.importBrew(this::importHomebrewTree);
+        tui().verbosef(Msg.BREW, "Finished with homebrew sources");
+    }
+
+    private void defineSubraces() {
+        tui().verbosef("Adding subraces");
+
+        Map<String, Set<JsonNode>> raceToSubraces = new HashMap<>();
+
+        for (JsonNode subrace : subraces.values()) {
+            subrace = copier.handleCopy(Tools5eIndexType.subrace, subrace);
+            String raceName = RaceFields.raceName.getTextOrThrow(subrace);
+            String raceSource = RaceFields.raceSource.getTextOrThrow(subrace);
+            String raceKey = Tools5eIndexType.race.createKey(raceName, raceSource);
+
+            raceToSubraces.computeIfAbsent(raceKey, k -> new HashSet<>()).add(subrace);
+        }
+
+        for (var entry : raceToSubraces.entrySet()) {
+            String raceKey = entry.getKey();
+            JsonNode jsonSource = nodeIndex.get(raceKey);
+
+            Set<JsonNode> inputSubraces = entry.getValue();
+            List<JsonNode> subraces = new ArrayList<>();
+
+            Json2QuteRace.prepareBaseRace(this, jsonSource, inputSubraces);
+
+            if (inputSubraces.size() > 1) {
+                tui().logf(Msg.RACES, "%s subraces found for %s", inputSubraces.size(), raceKey);
+            }
+
+            for (JsonNode sr : inputSubraces) {
+                sr = copier.mergeSubrace(sr, jsonSource);
+                String srKey = Tools5eIndexType.subrace.createKey(sr);
+                TtrpgValue.indexInputType.setIn(sr, Tools5eIndexType.subrace.name());
+                TtrpgValue.indexKey.setIn(sr, srKey);
+
+                nodeIndex.put(srKey, sr);
+                addSrdEntry(srKey, sr);
+                subraces.add(sr);
+
+                // Add expected alias:  {@race Aasimar (Fallen)|VGM}
+                SubraceKeyData keyData = SubraceKeyData.fromKey(srKey);
+                String source = SourceField.source.getTextOrThrow(sr);
+                final String lookupKey;
+                if (keyData.name().contains("(")) { // "subrace|dwarf (duergar)|dwarf|phb|mtf"
+                    lookupKey = String.format("race|%s|%s", keyData.name(), source).toLowerCase();
+                } else { // "subrace|half-elf|half-elf|phb"
+                    if (keyData.name().equals(keyData.parentName())) {
+                        lookupKey = String.format("race|%s|%s", keyData.name(), source).toLowerCase();
+                    } else {
+                        lookupKey = String.format("race|%s (%s)|%s", keyData.parentName(), keyData.name(), source)
+                                .toLowerCase();
+                    }
+                }
+                // lookups from race to subrace are necessary, but can conflict with reprints/aliases
+                // keep them separate (still used in getAliasOrDefault)
+                subraceMap.put(lookupKey, srKey);
+                tui().logf(Msg.RACES, "\t%s :: %s", lookupKey, srKey);
+            }
+
+            Json2QuteRace.updateBaseRace(this, jsonSource, inputSubraces, subraces);
+        }
+        subraces.clear();
+    }
+
+    /**
+     * For each indexed node: resolve `_copy` inheritance, construct sources, discover variants
+     * (specific magic items, monster templates), and record legendary-group references. Deities
+     * are set aside for {@link #resolveDeities(List)} to handle later. Order-sensitive: copies must
+     * be resolved before sources are constructed, and variants must be discovered here (even though
+     * they're filtered later) because reprints can target a variant's key.
+     */
+    private List<Tuple> resolveCopiesAndLinkSources() {
         tui().verbosef("Resolving copies and linking sources");
 
         // Find remaining/included base items
@@ -404,209 +535,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
             }
         } // end for each entry
 
-        tui().progressf("Applying source filters");
-        filteredIndex = new HashMap<>(nodeIndex.size());
-
-        BiConsumer<Msg, String> logThis = (msgType, msg) -> {
-            if (msgType == Msg.TARGET) {
-                tui().debugf(msgType, msg);
-            } else {
-                tui().logf(msgType, msg);
-            }
-        };
-
-        // Let's create a list of interesting keys
-        List<String> interestingKeys = new ArrayList<>(nodeIndex.size());
-        for (var e : nodeIndex.entrySet()) {
-            String key = e.getKey();
-            JsonNode jsonSource = e.getValue();
-            Tools5eIndexType type = Tools5eIndexType.getTypeFromKey(key);
-            if (false
-                    // Fluff types can continue to live only in the origin/nodeIndex
-                    || type.isFluffType()
-                    // Checking for reprints / aliasing knock-ons.
-                    || isReprinted(key, jsonSource)
-                    // While Deities are interesting, their handling is unique and done later
-                    || type == Tools5eIndexType.deity
-                    // Legendary groups are filtered by reference in a post-loop block
-                    || type == Tools5eIndexType.legendaryGroup
-                    // Subclasses are also handled backwards (filled in by subclass features)
-                    || type == Tools5eIndexType.subclass) {
-                // Theses are uninteresting.
-            } else {
-                interestingKeys.add(key);
-            }
-        }
-
-        // Apply include/exclude rules & source filters
-        // to add included elements to the filter index
-        for (String key : interestingKeys) {
-            JsonNode jsonSource = getOriginNoFallback(key);
-            if (jsonSource == null) {
-                continue;
-            }
-            Tools5eSources sources = Tools5eSources.findSources(key);
-            Tools5eIndexType type = Tools5eIndexType.getTypeFromKey(key);
-            Msg msgType = sources.filterRuleApplied() ? Msg.TARGET : Msg.FILTER;
-            if (type.isDependentType()) {
-                // dependent types: don't keep if parent is excluded/missing
-                if (processDependentType(key)) {
-                    logThis.accept(msgType, " ----  " + key);
-                    filteredIndex.put(key, jsonSource);
-                } else {
-                    logThis.accept(msgType, "(drop) " + key);
-                }
-            } else if (sources.includedByConfig()) {
-                // key is included (by a specific rule, or because the source is included)
-                filteredIndex.put(key, jsonSource);
-                logThis.accept(msgType, " ----  " + key);
-
-                if (type == Tools5eIndexType.spell) {
-                    // Create a spell entry for included spell
-                    spellIndex.addSpell(key, jsonSource);
-                }
-            } else {
-                // source is not included, item is dropped
-                logThis.accept(msgType, "(drop) " + key);
-            }
-        }
-
-        // Legendary groups: include only if referenced by an included monster
-        tui().verbosef("Filtering legendary groups");
-        for (var e : nodeIndex.entrySet()) {
-            String key = e.getKey();
-            if (Tools5eIndexType.getTypeFromKey(key) != Tools5eIndexType.legendaryGroup) {
-                continue;
-            }
-            // Skip if aliased/reprinted to a different key
-            if (!key.equals(getAliasOrDefault(key))) {
-                continue;
-            }
-            Tools5eSources sources = Tools5eSources.findSources(key);
-            if (sources == null || !sources.includedByConfig()) {
-                continue;
-            }
-            Msg msgType = sources.filterRuleApplied() ? Msg.TARGET : Msg.FILTER;
-
-            // Explicit filter rule overrides reference check
-            if (sources.filterRuleApplied()) {
-                filteredIndex.put(key, e.getValue());
-                logThis.accept(msgType, " ----  " + key);
-                continue;
-            }
-            // Include only if referenced by an included monster.
-            // Don't resolve aliases: a reprinted monster won't be in filteredIndex,
-            // so it correctly won't count as a reference for the old legendary group.
-            Set<String> monsters = legendaryGroupMonsters.get(key);
-            boolean referenced = monsters != null && monsters.stream()
-                    .anyMatch(filteredIndex::containsKey);
-            if (referenced) {
-                filteredIndex.put(key, e.getValue());
-                logThis.accept(msgType, " ----  " + key);
-            } else {
-                logThis.accept(msgType, "(drop | unreferenced) " + key);
-            }
-        }
-
-        // classFeatures contains both features and subclass features
-        for (var entry : classFeatures.entrySet()) {
-            String scKey = entry.getKey();
-            if (scKey.startsWith("subclass")) {
-                if (entry.getValue().isEmpty()) {
-                    // no features associated with this subclass
-                    logThis.accept(Msg.CLASSES, "(drop | no subclass features) " + scKey);
-                } else {
-                    logThis.accept(Msg.CLASSES, " ----  " + scKey);
-                    filteredIndex.put(scKey, nodeIndex.get(scKey));
-                }
-            }
-        }
-
-        // Remove unused optional features from the optional feature index
-        optFeatureIndex.removeUnusedOptionalFeatures(
-                (k) -> filteredIndex.containsKey(k),
-                (k) -> logThis.accept(Msg.FEATURETYPE, " ----  " + k),
-                (k) -> {
-                    Tools5eSources sources = Tools5eSources.findSources(k);
-                    if (sources.filterRuleApplied()) {
-                        return; // keep because a rule says so (we already logged these)
-                    }
-                    logThis.accept(Msg.FEATURETYPE, "(drop) " + k);
-                    filteredIndex.remove(k);
-                });
-
-        // Deities have their own glorious reprint mess, which we only need to deal with
-        // when we aren't hoarding all the things.
-        tui().verbosef("Dealing with deities");
-        // Find deities that have not been superceded by a reprint
-        Json2QuteDeity.findDeities(deities).forEach(k -> {
-            filteredIndex.put(k, nodeIndex.get(k));
-        });
-
-        // And finally, create an index of classes/subclasses/feats for spells
-        // based on included sources & avaiable spells.
-        spellIndex.buildSpellIndex(filteredIndex.values());
-    }
-
-    private void defineSubraces() {
-        tui().verbosef("Adding subraces");
-
-        Map<String, Set<JsonNode>> raceToSubraces = new HashMap<>();
-
-        for (JsonNode subrace : subraces.values()) {
-            subrace = copier.handleCopy(Tools5eIndexType.subrace, subrace);
-            String raceName = RaceFields.raceName.getTextOrThrow(subrace);
-            String raceSource = RaceFields.raceSource.getTextOrThrow(subrace);
-            String raceKey = Tools5eIndexType.race.createKey(raceName, raceSource);
-
-            raceToSubraces.computeIfAbsent(raceKey, k -> new HashSet<>()).add(subrace);
-        }
-
-        for (var entry : raceToSubraces.entrySet()) {
-            String raceKey = entry.getKey();
-            JsonNode jsonSource = nodeIndex.get(raceKey);
-
-            Set<JsonNode> inputSubraces = entry.getValue();
-            List<JsonNode> subraces = new ArrayList<>();
-
-            Json2QuteRace.prepareBaseRace(this, jsonSource, inputSubraces);
-
-            if (inputSubraces.size() > 1) {
-                tui().logf(Msg.RACES, "%s subraces found for %s", inputSubraces.size(), raceKey);
-            }
-
-            for (JsonNode sr : inputSubraces) {
-                sr = copier.mergeSubrace(sr, jsonSource);
-                String srKey = Tools5eIndexType.subrace.createKey(sr);
-                TtrpgValue.indexInputType.setIn(sr, Tools5eIndexType.subrace.name());
-                TtrpgValue.indexKey.setIn(sr, srKey);
-
-                nodeIndex.put(srKey, sr);
-                addSrdEntry(srKey, sr);
-                subraces.add(sr);
-
-                // Add expected alias:  {@race Aasimar (Fallen)|VGM}
-                String[] parts = srKey.split("\\|");
-                String source = SourceField.source.getTextOrThrow(sr);
-                final String lookupKey;
-                if (parts[1].contains("(")) { // "subrace|dwarf (duergar)|dwarf|phb|mtf"
-                    lookupKey = String.format("race|%s|%s", parts[1], source).toLowerCase();
-                } else { // "subrace|half-elf|half-elf|phb"
-                    if (parts[1].equals(parts[2])) {
-                        lookupKey = String.format("race|%s|%s", parts[1], source).toLowerCase();
-                    } else {
-                        lookupKey = String.format("race|%s (%s)|%s", parts[2], parts[1], source).toLowerCase();
-                    }
-                }
-                // lookups from race to subrace are necessary, but can conflict with reprints/aliases
-                // keep them separate (still used in getAliasOrDefault)
-                subraceMap.put(lookupKey, srKey);
-                tui().logf(Msg.RACES, "\t%s :: %s", lookupKey, srKey);
-            }
-
-            Json2QuteRace.updateBaseRace(this, jsonSource, inputSubraces, subraces);
-        }
-        subraces.clear();
+        return deities;
     }
 
     List<JsonNode> findVariants(String key, JsonNode jsonSource, List<JsonNode> baseItems) {
@@ -715,6 +644,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         }
         if (SourceField.isReprinted.booleanOrDefault(jsonSource, false)) {
             tui().logf(Msg.REPRINT, "(--->| isReprint) %s", finalKey);
+            droppedReprints.add(finalKey);
             return true; // this is a reprint, but we have no alias..
         }
         return false; // keep
@@ -729,7 +659,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         Tools5eIndexType type = Tools5eIndexType.getTypeFromKey(key);
         switch (type) {
             case card -> {
-                String deckKey = Tools5eIndexType.deck.fromChildKey(key);
+                String deckKey = CardKeyData.fromKey(key).toParentKey().toKey();
                 Tools5eSources deckSources = Tools5eSources.findSources(deckKey);
                 return deckSources != null && deckSources.includedByConfig();
             }
@@ -741,8 +671,8 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
                 // classfeature is reliably tied to the class
                 //   classfeature|ability score improvement|barbarian|phb|8|phb
                 //   classfeature|ability score improvement|barbarian|xphb|12|xphb
-                String classKey = Tools5eIndexType.classtype.fromChildKey(key);
-                boolean reprinted = reprints.containsKey(classKey);
+                String classKey = ClassFeatureKeyData.fromKey(key).toParentKey().toKey();
+                boolean reprinted = reprints.containsKey(classKey) || droppedReprints.contains(classKey);
                 if (!reprinted && Tools5eSources.includedByConfig(classKey)) {
                     // Only keep the class feature if the parent class is not a reprint.
                     classFeatures.computeIfAbsent(classKey, k -> new HashSet<>()).add(key);
@@ -764,19 +694,22 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
                 SubclassFeatureKeyData keyData = new SubclassFeatureKeyData(key);
 
                 // does the subclass exist or is it a reprint
-                String scKey = getSubclassKey(keyData.toSubclassKey());
+                String scKey = resolveSubclassKey(keyData.toParentKey().toKey());
                 boolean scIncluded = Tools5eSources.includedByConfig(scKey);
                 boolean scReprint = reprints.containsKey(scKey);
 
-                if (scReprint) {
+                if (scReprint || droppedReprints.contains(scKey)) {
                     // the subclass (including its features) was reprinted.
                     return false; // remove it
                 }
 
                 // does the parent class exist or is it a reprint
-                String classKey = keyData.toClassKey();
+                String classKey = keyData.toParentKey().toParentKey().toKey();
                 boolean classIncluded = Tools5eSources.includedByConfig(classKey);
                 String classReprint = reprints.get(classKey);
+                if (classReprint == null && droppedReprints.contains(classKey)) {
+                    return false; // class was reprinted (no alias); the subclass has no parent
+                }
 
                 tui().logf(Msg.CLASSES, "%s\n\t(%5s) %s -> %s\n\t(%5s) %s -> %s", key,
                         classReprint != null, classKey, classReprint,
@@ -799,7 +732,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
                     keyData.classSource = altSources.primarySource();
 
                     // is there a subclass key with this new class source?
-                    var altScKey = getSubclassKey(keyData.toSubclassKey());
+                    var altScKey = resolveSubclassKey(keyData.toParentKey().toKey());
                     boolean altScPresent = Tools5eSources.includedByConfig(altScKey);
                     if (altScPresent) {
                         // This is the sometimes-covered case:
@@ -831,6 +764,159 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
             }
         }
         return false; // remove it!
+    }
+
+    /**
+     * Applies include/exclude rules and source filters to add included elements to
+     * {@link #filteredIndex}. Must run after {@link #resolveCopiesAndLinkSources()} (needs
+     * constructed {@link Tools5eSources} and discovered variants) and before
+     * {@link #filterLegendaryGroups(BiConsumer)}/{@link #filterClassFeatures(BiConsumer)} (which
+     * only add entries {@code filteredIndex} doesn't already reference-check against yet).
+     */
+    private void applySourceFilters(BiConsumer<Msg, String> logThis) {
+        // Let's create a list of interesting keys
+        List<String> interestingKeys = new ArrayList<>(nodeIndex.size());
+        for (var e : nodeIndex.entrySet()) {
+            String key = e.getKey();
+            JsonNode jsonSource = e.getValue();
+            Tools5eIndexType type = Tools5eIndexType.getTypeFromKey(key);
+            if (false
+                    // Fluff types can continue to live only in the origin/nodeIndex
+                    || type.isFluffType()
+                    // Checking for reprints / aliasing knock-ons.
+                    || isReprinted(key, jsonSource)
+                    // While Deities are interesting, their handling is unique and done later
+                    || type == Tools5eIndexType.deity
+                    // Legendary groups are filtered by reference in a post-loop block
+                    || type == Tools5eIndexType.legendaryGroup
+                    // Subclasses are also handled backwards (filled in by subclass features)
+                    || type == Tools5eIndexType.subclass) {
+                // Theses are uninteresting.
+            } else {
+                interestingKeys.add(key);
+            }
+        }
+
+        // Apply include/exclude rules & source filters
+        // to add included elements to the filter index
+        for (String key : interestingKeys) {
+            JsonNode jsonSource = getOriginNoFallback(key);
+            if (jsonSource == null) {
+                continue;
+            }
+            Tools5eSources sources = Tools5eSources.findSources(key);
+            Tools5eIndexType type = Tools5eIndexType.getTypeFromKey(key);
+            Msg msgType = sources.filterRuleApplied() ? Msg.TARGET : Msg.FILTER;
+            if (type.isDependentType()) {
+                // dependent types: don't keep if parent is excluded/missing
+                if (processDependentType(key)) {
+                    logThis.accept(msgType, " ----  " + key);
+                    filteredIndex.put(key, jsonSource);
+                } else {
+                    logThis.accept(msgType, "(drop) " + key);
+                }
+            } else if (sources.includedByConfig()) {
+                // key is included (by a specific rule, or because the source is included)
+                filteredIndex.put(key, jsonSource);
+                logThis.accept(msgType, " ----  " + key);
+
+                if (type == Tools5eIndexType.spell) {
+                    // Create a spell entry for included spell
+                    spellIndex.addSpell(key, jsonSource);
+                }
+            } else {
+                // source is not included, item is dropped
+                logThis.accept(msgType, "(drop) " + key);
+            }
+        }
+    }
+
+    /**
+     * Legendary groups are excluded from {@link #applySourceFilters(BiConsumer)} above and handled
+     * here instead: a group is only kept if referenced by a monster that's already in
+     * {@link #filteredIndex}, so this must run after that method.
+     */
+    private void filterLegendaryGroups(BiConsumer<Msg, String> logThis) {
+        tui().verbosef("Filtering legendary groups");
+        for (var e : nodeIndex.entrySet()) {
+            String key = e.getKey();
+            if (Tools5eIndexType.getTypeFromKey(key) != Tools5eIndexType.legendaryGroup) {
+                continue;
+            }
+            // Skip if aliased/reprinted to a different key
+            if (!key.equals(getAliasOrDefault(key))) {
+                continue;
+            }
+            Tools5eSources sources = Tools5eSources.findSources(key);
+            if (sources == null || !sources.includedByConfig()) {
+                continue;
+            }
+            Msg msgType = sources.filterRuleApplied() ? Msg.TARGET : Msg.FILTER;
+
+            // Explicit filter rule overrides reference check
+            if (sources.filterRuleApplied()) {
+                filteredIndex.put(key, e.getValue());
+                logThis.accept(msgType, " ----  " + key);
+                continue;
+            }
+            // Include only if referenced by an included monster.
+            // Don't resolve aliases: a reprinted monster won't be in filteredIndex,
+            // so it correctly won't count as a reference for the old legendary group.
+            Set<String> monsters = legendaryGroupMonsters.get(key);
+            boolean referenced = monsters != null && monsters.stream()
+                    .anyMatch(filteredIndex::containsKey);
+            if (referenced) {
+                filteredIndex.put(key, e.getValue());
+                logThis.accept(msgType, " ----  " + key);
+            } else {
+                logThis.accept(msgType, "(drop | unreferenced) " + key);
+            }
+        }
+    }
+
+    /** Subclasses are handled backwards: a subclass is kept only if it has kept subclass features. */
+    private void filterClassFeatures(BiConsumer<Msg, String> logThis) {
+        // classFeatures contains both features and subclass features
+        for (var entry : classFeatures.entrySet()) {
+            String scKey = entry.getKey();
+            if (scKey.startsWith("subclass")) {
+                if (entry.getValue().isEmpty()) {
+                    // no features associated with this subclass
+                    logThis.accept(Msg.CLASSES, "(drop | no subclass features) " + scKey);
+                } else {
+                    logThis.accept(Msg.CLASSES, " ----  " + scKey);
+                    filteredIndex.put(scKey, nodeIndex.get(scKey));
+                }
+            }
+        }
+    }
+
+    private void pruneUnusedOptionalFeatures(BiConsumer<Msg, String> logThis) {
+        // Remove unused optional features from the optional feature index
+        optFeatureIndex.removeUnusedOptionalFeatures(
+                (k) -> filteredIndex.containsKey(k),
+                (k) -> logThis.accept(Msg.FEATURETYPE, " ----  " + k),
+                (k) -> {
+                    Tools5eSources sources = Tools5eSources.findSources(k);
+                    if (sources.filterRuleApplied()) {
+                        return; // keep because a rule says so (we already logged these)
+                    }
+                    logThis.accept(Msg.FEATURETYPE, "(drop) " + k);
+                    filteredIndex.remove(k);
+                });
+    }
+
+    /**
+     * Deities have their own glorious reprint mess, which we only need to deal with when we aren't
+     * hoarding all the things. {@code deities} is the list set aside by
+     * {@link #resolveCopiesAndLinkSources()}.
+     */
+    private void resolveDeities(List<Tuple> deities) {
+        tui().verbosef("Dealing with deities");
+        // Find deities that have not been superceded by a reprint
+        Json2QuteDeity.findDeities(deities).forEach(k -> {
+            filteredIndex.put(k, nodeIndex.get(k));
+        });
     }
 
     public boolean notPrepared() {
@@ -877,7 +963,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         }
     }
 
-    public String getSubclassKey(String targetKey) {
+    public String resolveSubclassKey(String targetKey) {
         // short name to long name without following reprints.
         return getAliasOrDefault(targetKey, false);
     }
@@ -896,7 +982,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         return getAliasOrDefault(key, true);
     }
 
-    public String getAliasOrDefault(String key, boolean includeReprints) {
+    public String getAliasOrDefault(String key, boolean followReprints) {
         String previous;
         String value = key;
         do {
@@ -907,7 +993,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
                     ? subraceMap.get(previous)
                     : null;
 
-            if (includeReprints) {
+            if (followReprints) {
                 String reprint = reprints.get(alias == null ? previous : alias);
                 if (reprint != null) {
                     alias = reprint;
@@ -941,81 +1027,64 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
     }
 
     public ItemProperty findItemProperty(String tagReference, Tools5eSources sources) {
-        if (!isPresent(tagReference)) {
-            return null;
-        }
-        String key = ItemProperty.refTagToKey(tagReference);
-        ItemProperty itemProperty = ItemProperty.forKey(tagReference);
-        if (itemProperty == null) {
-            JsonNode propertyNode = getOriginNoFallback(getAliasOrDefault(key));
-            if (propertyNode != null) {
-                itemProperty = ItemProperty.fromNode(propertyNode);
-            }
-            if (itemProperty == null) {
-                // try homebrew (normalize from key)
-                String[] parts = key.split("\\|");
-                itemProperty = homebrewIndex.findHomebrewProperty(parts[1], sources);
-
-                if (itemProperty != null) {
-                    // add alias for resolved property
-                    String itemKey = itemProperty.indexKey();
-                    addAlias(key, itemKey);
-                }
-            }
-        }
-        return itemProperty;
+        String key = isPresent(tagReference)
+                ? ItemProperty.refTagToKey(tagReference).toKey()
+                : null;
+        return findItemTag(key,
+                ItemProperty::forKey, ItemProperty::fromNode, ItemProperty::indexKey,
+                k -> homebrewIndex.findHomebrewProperty(
+                        AbbreviationKeyData.fromKey(Tools5eIndexType.itemProperty, k).name(), sources));
     }
 
     public ItemType findItemType(String tagReference, Tools5eSources sources) {
-        if (!isPresent(tagReference)) {
-            return null;
-        }
-        String key = ItemType.refTagToKey(tagReference);
-        ItemType itemType = ItemType.forKey(key);
-        if (itemType == null) {
-            JsonNode typeNode = getOriginNoFallback(getAliasOrDefault(key));
-            if (typeNode != null) {
-                itemType = ItemType.fromNode(typeNode);
-            }
-            if (itemType == null) {
-                // try homebrew (normalize from key)
-                String[] parts = key.split("\\|");
-                itemType = homebrewIndex.findHomebrewType(parts[1], sources);
-
-                if (itemType != null) {
-                    // add alias for resolved item type
-                    String itemKey = itemType.indexKey();
-                    addAlias(key, itemKey);
-                }
-            }
-        }
-        return itemType;
+        String key = isPresent(tagReference)
+                ? ItemType.refTagToKey(tagReference).toKey()
+                : null;
+        return findItemTag(key,
+                ItemType::forKey, ItemType::fromNode, ItemType::indexKey,
+                k -> homebrewIndex.findHomebrewType(
+                        AbbreviationKeyData.fromKey(Tools5eIndexType.itemType, k).name(), sources));
     }
 
     public ItemMastery findItemMastery(String tagReference, Tools5eSources sources) {
-        if (!isPresent(tagReference)) {
+        // This is always a tag: name|source
+        String key = isPresent(tagReference)
+                ? Tools5eIndexType.itemMastery.fromTagReference(tagReference)
+                : null;
+        return findItemTag(key,
+                ItemMastery::forKey, ItemMastery::fromNode, ItemMastery::indexKey,
+                k -> homebrewIndex.findHomebrewMastery(
+                        SimpleKeyData.fromKey(Tools5eIndexType.itemMastery, k).name(), sources));
+    }
+
+    /**
+     * Shared resolution path for item properties/types/masteries: check the static cache via
+     * {@code forKey}, fall back to the live index via {@code fromNode}, fall back to homebrew,
+     * and register an alias for the resolved key.
+     */
+    private <T> T findItemTag(String key,
+            Function<String, T> forKey,
+            Function<JsonNode, T> fromNode,
+            Function<T, String> indexKey,
+            Function<String, T> findHomebrew) {
+        if (!isPresent(key)) {
             return null;
         }
-        // This is always a tag: name|source
-        String key = Tools5eIndexType.itemMastery.fromTagReference(tagReference);
-        ItemMastery mastery = ItemMastery.forKey(key);
-        if (mastery == null) {
-            JsonNode masteryNode = getOriginNoFallback(getAliasOrDefault(key));
-            if (masteryNode != null) {
-                mastery = ItemMastery.fromNode(masteryNode);
+        T value = forKey.apply(key);
+        if (value == null) {
+            JsonNode node = getOriginNoFallback(getAliasOrDefault(key));
+            if (node != null) {
+                value = fromNode.apply(node);
             }
-            if (mastery == null) {
+            if (value == null) {
                 // try homebrew (normalize from key)
-                String[] parts = key.split("\\|");
-                mastery = homebrewIndex.findHomebrewMastery(parts[1], sources);
-                if (mastery != null) {
-                    // add alias for resolved item mastery
-                    String itemKey = mastery.indexKey();
-                    addAlias(key, itemKey);
+                value = findHomebrew.apply(key);
+                if (value != null) {
+                    addAlias(key, indexKey.apply(value));
                 }
             }
         }
-        return mastery;
+        return value;
     }
 
     public SkillOrAbility findSkillOrAbility(String key, Tools5eSources sources) {
@@ -1023,7 +1092,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
             return null;
         }
         SkillOrAbility skill = resolvedSkills.computeIfAbsent(key, k -> {
-            SkillOrAbility sk = SkillOrAbility.fromTextValue(key);
+            SkillOrAbility sk = SkillOrAbility.fromString(key);
             if (sk == null) {
                 sk = homebrewIndex.findHomebrewSkillOrAbility(key, sources);
                 if (sk == null) {
@@ -1053,6 +1122,23 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
 
     public Set<String> findSubclasses(String classKey) {
         return subclassMap.getOrDefault(classKey, Set.of());
+    }
+
+    /**
+     * Resolve the effective class source through reprints.
+     * If the class identified by className+classSource was reprinted
+     * (e.g., PHB Druid → XPHB Druid), return the reprint target's source.
+     */
+    public String resolveClassSource(String className, String classSource) {
+        String classKey = Tools5eIndexType.classtype.createKey(className, classSource);
+        String reprint = reprints.get(classKey);
+        if (reprint != null) {
+            Tools5eSources reprintSources = Tools5eSources.findSources(reprint);
+            if (reprintSources != null && reprintSources.includedByConfig()) {
+                return reprintSources.primarySource();
+            }
+        }
+        return classSource;
     }
 
     public Set<String> findClassFeatures(String classOrSubclassKey) {
@@ -1215,6 +1301,14 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         return !isIncluded(key);
     }
 
+    public void recordTableReference(String key) {
+        referencedTableKeys.add(key);
+    }
+
+    public boolean isTableReferenced(String key) {
+        return referencedTableKeys.contains(key);
+    }
+
     public boolean differentSource(Tools5eSources sources, String source) {
         String primarySource = sources == null ? null : sources.primarySource();
         if (primarySource == null || source == null) {
@@ -1280,7 +1374,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
     }
 
     void linkSources(Tools5eIndexType type, JsonNode dataNode) {
-        String id = dataNode.get("id").asText();
+        String id = SourceField.id.getTextOrEmpty(dataNode);
 
         String finalKey = type == Tools5eIndexType.adventureData
                 ? Tools5eIndexType.adventure.createKey("adventure", id)
@@ -1343,6 +1437,7 @@ public class Tools5eIndex implements JsonSource, ToolsIndex {
         subraces.clear();
         tableIndex.clear();
         legendaryGroupMonsters.clear();
+        referencedTableKeys.clear();
 
         if (filteredIndex != null) {
             filteredIndex.clear();

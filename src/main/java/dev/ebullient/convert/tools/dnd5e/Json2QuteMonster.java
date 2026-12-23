@@ -1,13 +1,17 @@
 package dev.ebullient.convert.tools.dnd5e;
 
+import static dev.ebullient.convert.StringUtil.joinConjunct;
 import static dev.ebullient.convert.StringUtil.pluralize;
+import static dev.ebullient.convert.StringUtil.toTitleCase;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -64,7 +68,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
     @Override
     protected Tools5eQuteBase buildQuteResource() {
         String size = getSize(rootNode);
-        String environment = joinAndReplace(rootNode, "environment");
+        String environment = MonsterFields.environment.joinAndReplace(rootNode, this);
         String cr = monsterCr(rootNode);
         String pb = monsterPb(cr);
 
@@ -87,11 +91,11 @@ public class Json2QuteMonster extends Json2QuteCommon {
         List<ImageRef> fluffImages = new ArrayList<>();
         String fluff = getFluffDescription(Tools5eIndexType.monsterFluff, "##", fluffImages);
 
-        AbilityScores abilityScores = abilityScores(rootNode);
+        AbilityScores abilityScores = abilityScores();
 
-        return new QuteMonster(sources,
+        return new QuteMonster(getSources(),
                 linkifier().decoratedName(type, rootNode),
-                getSourceText(sources),
+                getSourceText(getSources()),
                 isNpc,
                 size, creatureType, subtype, monsterAlignment(),
                 acHp,
@@ -99,10 +103,11 @@ public class Json2QuteMonster extends Json2QuteCommon {
                 abilityScores,
                 monsterSavesAndSkills(),
                 linkedSenses(),
-                intOrDefault(rootNode, "passive", 10),
+                MonsterFields.passive.intOrDefault(rootNode, 10),
                 immuneResist(),
                 gear(),
-                joinAndReplace(rootNode, "languages"),
+                treasure(),
+                MonsterFields.languages.joinAndReplace(rootNode, this),
                 cr, pb,
                 initiative(abilityScores, cr),
                 collectAllTraits(),
@@ -111,9 +116,32 @@ public class Json2QuteMonster extends Json2QuteCommon {
                 environment,
                 getToken(),
                 fluffImages,
-                tags);
+                tags,
+                parentLink());
     }
 
+    /**
+     * Resolves {@code TtrpgValue.indexParentKey} (if set) into a linkified reference back to the
+     * node this monster was generated/hydrated from (a typed sibling generated from a "choose"-shaped
+     * type, or a pre-existing {@code _versions} entry), matching how {@code Tools5eLinkifier.linkCreature()}
+     * resolves an ordinary {@code {@creature name|source}} reference.
+     */
+    String parentLink() {
+        String parentKey = TtrpgValue.indexParentKey.getTextOrNull(rootNode);
+        if (parentKey == null) {
+            return null;
+        }
+        Tools5eSources parentSources = Tools5eSources.findSources(parentKey);
+        if (parentSources == null) {
+            return null;
+        }
+        return replaceText("{@creature %s|%s}".formatted(parentSources.getName(), parentSources.primarySource()));
+    }
+
+    /**
+     * Sets {@code creatureType}/{@code subtype} for the displayed statblock string. Used by both
+     * {@link Json2QuteMonster} and (via inheritance) {@link Json2QuteObject}
+     */
     void findCreatureType() {
         JsonNode typeNode = type == Tools5eIndexType.monster
                 ? SourceField.type.getFrom(rootNode)
@@ -129,8 +157,27 @@ public class Json2QuteMonster extends Json2QuteCommon {
             return;
         }
 
+        JsonNode innerType = SourceField.type.getFrom(typeNode);
+        if (innerType != null && innerType.isObject() && MonsterFields.choose.existsIn(innerType)) {
+            List<String> values = new ArrayList<>();
+            MonsterFields.choose.readArrayFrom(innerType).forEach(x -> values.add(x.asText()));
+            creatureType = "Choose one of " + joinConjunct(" or ", values);
+            List<String> tags = extractTags(typeNode);
+            if (!tags.isEmpty()) {
+                subtype = String.join(", ", tags);
+            }
+            return;
+        }
+
         // We have an object: type + tags
         creatureType = mapType(SourceField.type.getTextOrEmpty(typeNode));
+        List<String> tags = extractTags(typeNode);
+        if (!tags.isEmpty()) {
+            subtype = String.join(", ", tags);
+        }
+    }
+
+    private List<String> extractTags(JsonNode typeNode) {
         List<String> tags = new ArrayList<>();
         typeNode.withArray("tags").forEach(tag -> {
             if (tag.isTextual()) {
@@ -141,12 +188,13 @@ public class Json2QuteMonster extends Json2QuteCommon {
                         tag.get("tag").asText()));
             }
         });
-        if (!tags.isEmpty()) {
-            subtype = String.join(", ", tags);
-        }
+        return tags;
     }
 
-    // Aliases for consistency. Hard-coded for common types/corrections. Won't be fool-proof
+    /**
+     * Aliases for consistency. Hard-coded for common types/corrections. Won't be fool-proof.
+     * Has {@code subtype} side effects (fixing golem typo).
+     */
     String mapType(String type) {
         for (MonsterType t : MonsterType.values()) {
             if (type.toLowerCase().startsWith(t.name())) {
@@ -205,7 +253,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
                     for (var item : ensureArray(value)) {
                         JsonNode oneOf = MonsterFields.oneOf.getFrom(item);
                         if (oneOf == null) {
-                            tui().errorf("What is this (from %s): %s", sources.getKey(), item);
+                            tui().errorf("What is this (from %s): %s", getSources().getKey(), item);
                             continue;
                         }
                         List<SkillModifier> choices = new ArrayList<>();
@@ -223,7 +271,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
     }
 
     SavingThrow getSavingThrow(String name, JsonNode node) {
-        SkillOrAbility save = SkillOrAbility.fromTextValue(name);
+        SkillOrAbility save = SkillOrAbility.fromString(name);
         name = save == null ? name : save.value();
         String text = node.asText();
         if (text.matches("[+-]?\\d+")) {
@@ -234,7 +282,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
     }
 
     SkillModifier getModifier(String name, JsonNode value) {
-        SkillOrAbility skill = SkillOrAbility.fromTextValue(name);
+        SkillOrAbility skill = SkillOrAbility.fromString(name);
         name = skill == null ? name : skill.value();
         String link = skill == null ? null : linkifySkill(skill);
         String text = value.asText();
@@ -288,7 +336,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
     }
 
     String monsterAlignment() {
-        ArrayNode a1 = rootNode.withArray("alignment");
+        ArrayNode a1 = MonsterFields.alignment.readArrayFrom(rootNode);
         if (a1.size() == 0) {
             return "Unaligned";
         }
@@ -322,7 +370,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
             if (array == null || array.isNull()) {
                 return null;
             } else if (array.isObject()) {
-                tui().warnf(Msg.UNKNOWN, "Unknown spellcasting for %s: %s", sources.getKey(), array.toPrettyString());
+                tui().warnf(Msg.UNKNOWN, "Unknown spellcasting for %s: %s", getSources().getKey(), array.toPrettyString());
                 return null;
             }
 
@@ -331,73 +379,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
                 if (scNode == null || scNode.isNull()) {
                     continue;
                 }
-                Spellcasting spellcasting = new Spellcasting();
-                spellcasting.name = SourceField.name.replaceTextFrom(scNode, this);
-                spellcasting.displayAs = MonsterFields.displayAs.getTextOrDefault(scNode, "trait");
-                spellcasting.hidden = MonsterFields.hidden.getListOfStrings(scNode, tui());
-                spellcasting.ability = MonsterFields.ability.getTextOrDefault(scNode, "spellcasting");
-
-                spellcasting.headerEntries = new ArrayList<>();
-                appendToText(spellcasting.headerEntries,
-                        MonsterFields.headerEntries.getFrom(scNode), null);
-
-                spellcasting.footerEntries = new ArrayList<>();
-                appendToText(spellcasting.footerEntries,
-                        MonsterFields.footerEntries.getFrom(scNode), null);
-
-                spellcasting.fixed = new HashMap<>();
-                spellcasting.variable = new HashMap<>();
-
-                for (var type : HiddenType.values()) {
-                    JsonNode value = scNode.get(type.name());
-                    if (value == null || value.isNull()) {
-                        continue;
-                    }
-                    switch (type) {
-                        case constant, will, ritual -> {
-                            List<String> spellList = getSpells(value);
-                            if (spellList.isEmpty()) {
-                                continue;
-                            }
-                            spellcasting.fixed.put(type.name(), spellList);
-                        }
-                        case spells -> {
-                            spellcasting.spells = new TreeMap<>();
-                            for (Entry<String, JsonNode> f : iterableFields(MonsterFields.spells.getFrom(scNode))) {
-                                // value is object defining slots and spells
-                                JsonNode spellNode = f.getValue();
-
-                                Spells spellContainer = new Spells();
-                                spellContainer.spells = getSpells(MonsterFields.spells.getFrom(spellNode));
-                                if (spellContainer.spells.isEmpty()) {
-                                    continue;
-                                }
-                                spellContainer.slots = MonsterFields.slots.intOrDefault(spellNode, 0);
-                                spellContainer.lowerBound = MonsterFields.lower.intOrDefault(spellNode, 0);
-
-                                // key is level
-                                spellcasting.spells.put(f.getKey(), spellContainer);
-                            }
-                        }
-                        default -> {
-                            Map<String, List<String>> frequencySpells = new HashMap<>();
-                            for (Entry<String, JsonNode> freqSpellList : iterableFields(value)) {
-                                String frequency = freqSpellList.getKey();
-                                List<String> spellList = getSpells(freqSpellList.getValue());
-                                if (spellList.isEmpty()) {
-                                    continue;
-                                }
-                                frequencySpells.put(frequency, spellList);
-                            }
-                            if (frequencySpells.isEmpty()) {
-                                continue;
-                            }
-                            spellcasting.variable.put(type.name(), frequencySpells);
-                        }
-                    }
-                }
-                parseState().popCitations(spellcasting.footerEntries);
-                casting.add(spellcasting);
+                casting.add(spellCasting(scNode));
             }
             return casting;
         } finally {
@@ -405,9 +387,79 @@ public class Json2QuteMonster extends Json2QuteCommon {
         }
     }
 
+    private Spellcasting spellCasting(JsonNode scNode) {
+        Spellcasting spellcasting = new Spellcasting();
+        spellcasting.name = SourceField.name.replaceTextFrom(scNode, this);
+        spellcasting.displayAs = MonsterFields.displayAs.getTextOrDefault(scNode, "trait");
+        spellcasting.hidden = MonsterFields.hidden.getListOfStrings(scNode, tui());
+        spellcasting.ability = MonsterFields.ability.getTextOrDefault(scNode, "spellcasting");
+
+        spellcasting.headerEntries = new ArrayList<>();
+        appendToText(spellcasting.headerEntries,
+                MonsterFields.headerEntries.getFrom(scNode), null);
+
+        spellcasting.footerEntries = new ArrayList<>();
+        appendToText(spellcasting.footerEntries,
+                MonsterFields.footerEntries.getFrom(scNode), null);
+
+        spellcasting.fixed = new HashMap<>();
+        spellcasting.variable = new HashMap<>();
+
+        for (var type : HiddenType.values()) {
+            JsonNode value = scNode.get(type.name());
+            if (value == null || value.isNull()) {
+                continue;
+            }
+            switch (type) {
+                case constant, will, ritual -> {
+                    List<String> spellList = getSpells(value);
+                    if (spellList.isEmpty()) {
+                        continue;
+                    }
+                    spellcasting.fixed.put(type.name(), spellList);
+                }
+                case spells -> {
+                    spellcasting.spells = new TreeMap<>();
+                    for (Entry<String, JsonNode> f : iterableFields(MonsterFields.spells.getFrom(scNode))) {
+                        // value is object defining slots and spells
+                        JsonNode spellNode = f.getValue();
+
+                        Spells spellContainer = new Spells();
+                        spellContainer.spells = getSpells(MonsterFields.spells.getFrom(spellNode));
+                        if (spellContainer.spells.isEmpty()) {
+                            continue;
+                        }
+                        spellContainer.slots = MonsterFields.slots.intOrDefault(spellNode, 0);
+                        spellContainer.lowerBound = MonsterFields.lower.intOrDefault(spellNode, 0);
+
+                        // key is level
+                        spellcasting.spells.put(f.getKey(), spellContainer);
+                    }
+                }
+                default -> {
+                    Map<String, List<String>> frequencySpells = new HashMap<>();
+                    for (Entry<String, JsonNode> freqSpellList : iterableFields(value)) {
+                        String frequency = freqSpellList.getKey();
+                        List<String> spellList = getSpells(freqSpellList.getValue());
+                        if (spellList.isEmpty()) {
+                            continue;
+                        }
+                        frequencySpells.put(frequency, spellList);
+                    }
+                    if (frequencySpells.isEmpty()) {
+                        continue;
+                    }
+                    spellcasting.variable.put(type.name(), frequencySpells);
+                }
+            }
+        }
+        parseState().popCitations(spellcasting.footerEntries);
+        return spellcasting;
+    }
+
     List<String> getSpells(JsonNode source) {
         if (source == null || source.isNull()) {
-            tui().errorf("Null spells from %s", sources.getKey());
+            tui().errorf("Null spells from %s", getSources().getKey());
             return List.of();
         }
         List<String> spells = new ArrayList<>();
@@ -421,7 +473,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
                 }
                 spells.add(toLink(SourceField.entry.getTextOrEmpty(item)));
             } else {
-                tui().warnf(Msg.UNKNOWN, "Unknown spell type for %s: %s", sources.getKey(), item.toPrettyString());
+                tui().warnf(Msg.UNKNOWN, "Unknown spell type for %s: %s", getSources().getKey(), item.toPrettyString());
             }
         }
         return spells;
@@ -468,17 +520,21 @@ public class Json2QuteMonster extends Json2QuteCommon {
     TraitDescription traitDescription(JsonNode source, MonsterFields field, String title) {
         boolean pushed = parseState().pushTrait();
         try {
-            String noteKey = field.name() + "Note";
-            JsonNode noteNode = source.get(noteKey);
-            if (noteNode != null && noteNode.isTextual()) {
-                title += " <small>(" + replaceText(noteNode) + ")</small>";
+            MonsterFields noteField = field.noteField();
+            if (noteField != null) {
+                JsonNode noteNode = noteField.getFrom(source);
+                if (noteNode != null && noteNode.isTextual()) {
+                    title += " <small>(" + replaceText(noteNode) + ")</small>";
+                }
             }
 
-            String headerKey = field.name() + "Header";
-            JsonNode headerNode = source.get(headerKey);
+            MonsterFields headerField = field.headerField();
             String headerText = null;
-            if (headerNode != null) {
-                headerText = flattenToString(headerNode);
+            if (headerField != null) {
+                JsonNode headerNode = headerField.getFrom(source);
+                if (headerNode != null) {
+                    headerText = flattenToString(headerNode);
+                }
             }
 
             List<NamedText> traits = new ArrayList<>();
@@ -532,15 +588,8 @@ public class Json2QuteMonster extends Json2QuteCommon {
     }
 
     String linkedSenses() {
-        JsonNode node = MonsterFields.senses.getFrom(rootNode);
-        if (node == null || node.isNull()) {
-            return "";
-        }
-        if (node.isTextual()) {
-            return linkifySense(node.asText());
-        }
         List<String> list = new ArrayList<>();
-        for (JsonNode senseNode : iterableElements(node)) {
+        for (JsonNode senseNode : MonsterFields.senses.iterateArrayFrom(rootNode)) {
             list.add(linkifySense(senseNode.asText()));
         }
         return String.join(", ", list);
@@ -579,12 +628,107 @@ public class Json2QuteMonster extends Json2QuteCommon {
         return gear;
     }
 
+    List<String> treasure() {
+        // 2024+ creatures list treasure themes as keys (e.g. "arcana", "relics").
+        // Known themes link to the Random Magic Items tables in the 2024 DMG (XDMG);
+        // anything else is passed through title-cased. Mirrors 5eTools getRenderedTreasure.
+        final List<String> knownThemes = List.of("arcana", "armaments", "implements", "relics");
+        List<String> themes = new ArrayList<>();
+        for (var node : MonsterFields.treasure.iterateArrayFrom(rootNode)) {
+            if (node != null && node.isTextual()) {
+                themes.add(node.asText());
+            }
+        }
+        themes.sort(String.CASE_INSENSITIVE_ORDER);
+        List<String> treasure = new ArrayList<>();
+        for (String theme : themes) {
+            String title = toTitleCase(theme);
+            treasure.add(knownThemes.contains(theme)
+                    ? replaceText("{@table Random Magic Items - %s|XDMG|%s}".formatted(title, title))
+                    : title);
+        }
+        return treasure;
+    }
+
     @Override
     public String getImagePath() {
         if (type != Tools5eIndexType.monster) {
             return super.getImagePath();
         }
         return linkifier().monsterPath(isNpc, creatureType);
+    }
+
+    /** Returns the {@code choose} array's values if {@code node}'s {@code type} is unresolved, else empty. */
+    static List<String> chooseTypeValues(JsonNode node) {
+        List<String> values = new ArrayList<>();
+        JsonNode typeNode = SourceField.type.getFrom(node);
+        if (typeNode == null) {
+            return values;
+        }
+        JsonNode innerType = SourceField.type.getFrom(typeNode);
+        if (innerType != null && innerType.isObject() && MonsterFields.choose.existsIn(innerType)) {
+            MonsterFields.choose.readArrayFrom(innerType).forEach(x -> values.add(x.asText()));
+        }
+        return values;
+    }
+
+    private static final Pattern VERSION_FORM_NAME = Pattern.compile("^(.*) \\((.+)\\)$");
+
+    /** Resolves {@code copy}'s ambiguous {@code type} to {@code value}, keeping any sibling {@code tags}. */
+    private static void resolveChosenType(ObjectNode copy, String value) {
+        JsonNode typeNode = SourceField.type.getFrom(copy);
+        JsonNode tags = typeNode == null ? null : typeNode.get("tags");
+        if (tags != null) {
+            ObjectNode typeObj = Tui.MAPPER.createObjectNode();
+            typeObj.put("type", value);
+            typeObj.set("tags", tags);
+            SourceField.type.setIn(copy, typeObj);
+        } else {
+            SourceField.type.setIn(copy, value);
+        }
+    }
+
+    /**
+     * Generates one sibling per {@code uncovered} value for {@code node}. Names
+     * {@code "<name> (<value>)"}, or {@code "<base> (<form>, <value>)"} when {@code node}'s
+     * own name already has a {@code "<base> (<form>)"} version suffix.
+     */
+    private static List<JsonNode> generateTypeSiblings(
+            Tools5eIndexType type, String monsterKey, JsonNode node, List<String> uncovered) {
+        List<JsonNode> siblings = new ArrayList<>();
+        String nodeName = SourceField.name.getTextOrEmpty(node);
+        String nodeKey = type.createKey(node);
+        boolean hasFluff = Tools5eFields.hasFluff.booleanOrDefault(node, false)
+                || Tools5eFields.hasFluffImages.booleanOrDefault(node, false);
+        String fluffKey = hasFluff ? Tools5eIndexType.monsterFluff.createKey(node) : null;
+
+        Matcher formMatcher = VERSION_FORM_NAME.matcher(nodeName);
+        String baseName = nodeName;
+        String form = null;
+        if (formMatcher.matches()) {
+            baseName = formMatcher.group(1);
+            form = formMatcher.group(2);
+        }
+
+        for (String value : uncovered) {
+            ObjectNode copy = (ObjectNode) node.deepCopy();
+            resolveChosenType(copy, value);
+            String name = form == null
+                    ? "%s (%s)".formatted(baseName, toTitleCase(value))
+                    : "%s (%s, %s)".formatted(baseName, form, toTitleCase(value));
+            SourceField.name.setIn(copy, name);
+            if (Tools5eFields.hasToken.booleanOrDefault(node, false)) {
+                MonsterFields.original.setIn(copy, baseName);
+            }
+            if (fluffKey != null) {
+                TtrpgValue.indexFluffKey.setIn(copy, fluffKey);
+            }
+            String siblingKey = type.createKey(name, SourceField.source.getTextOrEmpty(copy));
+            Tools5eSources.constructSources(siblingKey, copy);
+            TtrpgValue.indexParentKey.setIn(copy, nodeKey);
+            siblings.add(copy);
+        }
+        return siblings;
     }
 
     public static List<JsonNode> findMonsterVariants(
@@ -639,9 +783,72 @@ public class Json2QuteMonster extends Json2QuteCommon {
             if (!replacedPrimary) {
                 versions.add(0, jsonSource);
             }
+
+            // Resolve any unresolved `choose`-shaped type across the base + hydrated versions:
+            // for each node still carrying the choose shape, generate one sibling per value
+            // not already covered by some other node's plain-string type override.
+            List<String> candidateValues = List.of();
+            Set<String> covered = new HashSet<>();
+            for (JsonNode node : versions) {
+                List<String> nodeChoose = chooseTypeValues(node);
+                if (!nodeChoose.isEmpty() && candidateValues.isEmpty()) {
+                    candidateValues = nodeChoose;
+                } else {
+                    JsonNode typeNode = SourceField.type.getFrom(node);
+                    if (typeNode != null && typeNode.isTextual()) {
+                        covered.add(typeNode.asText().toLowerCase());
+                    }
+                }
+            }
+
+            if (!candidateValues.isEmpty()) {
+                List<String> uncovered = new ArrayList<>();
+                for (String value : candidateValues) {
+                    if (!covered.contains(value.toLowerCase())) {
+                        uncovered.add(value);
+                    }
+                }
+                if (!uncovered.isEmpty()) {
+                    // If any version-form node is itself still ambiguous, expand those (not the
+                    // base) to avoid duplicating the same type values per form. Otherwise (base
+                    // already has distinct version overrides, but some value is still uncovered),
+                    // expand the base node instead.
+                    boolean hasAmbiguousVersionForm = false;
+                    if (hasVersions) {
+                        for (JsonNode node : versions) {
+                            if (node != jsonSource && !chooseTypeValues(node).isEmpty()) {
+                                hasAmbiguousVersionForm = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    List<JsonNode> siblings = new ArrayList<>();
+                    for (JsonNode node : versions) {
+                        if (chooseTypeValues(node).isEmpty()) {
+                            continue; // already-typed node; not an ambiguous node to expand
+                        }
+                        if (hasAmbiguousVersionForm && node == jsonSource) {
+                            continue;
+                        }
+                        siblings.addAll(generateTypeSiblings(type, key, node, uncovered));
+                    }
+                    versions.addAll(siblings);
+                }
+            }
+
             return versions;
         }
-        return List.of(jsonSource);
+
+        List<String> chooseValues = chooseTypeValues(jsonSource);
+        if (chooseValues.isEmpty()) {
+            return List.of(jsonSource);
+        }
+
+        List<JsonNode> withSiblings = new ArrayList<>();
+        withSiblings.add(jsonSource);
+        withSiblings.addAll(generateTypeSiblings(type, key, jsonSource, chooseValues));
+        return withSiblings;
     }
 
     public static String hydrateVersion(String parentKey, JsonNode parentSource, ObjectNode version, Tools5eIndex index) {
@@ -658,6 +865,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
 
         filterSources(Tools5eFields.additionalSources, parentCopy, SourceField.source.getTextOrNull(version));
         filterSources(Tools5eFields.otherSources, parentCopy, SourceField.source.getTextOrNull(version));
+        filterSources(Tools5eFields.referenceSources, parentCopy, SourceField.source.getTextOrNull(version));
 
         index.copier.mergeNodes(type, parentKey, parentCopy, version);
         TtrpgValue.indexParentKey.setIn(version, parentKey);
@@ -843,6 +1051,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
         creatureType, // object -- alternate to monster type
         daily,
         displayAs,
+        environment,
         footerEntries,
         formula,
         from,
@@ -855,6 +1064,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
         isNpc,
         item,
         lairActions,
+        languages,
         legendary,
         legendaryActions,
         legendaryActionsLair,
@@ -865,6 +1075,7 @@ public class Json2QuteMonster extends Json2QuteCommon {
         mythicHeader,
         oneOf,
         original,
+        passive,
         proficiency,
         quantity,
         reaction,
@@ -880,8 +1091,29 @@ public class Json2QuteMonster extends Json2QuteCommon {
         spells,
         summonedBySpellLevel,
         trait,
+        treasure,
         type,
         variant,
-        will,
+        will;
+
+        MonsterFields noteField() {
+            return switch (this) {
+                case action -> actionNote;
+                case bonus -> bonusNote;
+                case reaction -> reactionNote;
+                default -> null;
+            };
+        }
+
+        MonsterFields headerField() {
+            return switch (this) {
+                case action -> actionHeader;
+                case bonus -> bonusHeader;
+                case reaction -> reactionHeader;
+                case legendary -> legendaryHeader;
+                case mythic -> mythicHeader;
+                default -> null;
+            };
+        }
     }
 }

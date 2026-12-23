@@ -24,6 +24,12 @@ config5e:
     ALRoD:
       name: "Adventurers League: Rage of Demons"
       date: "2015-09-15"
+    AU:
+      name: "Arcana Unleashed"
+      date: "2026-09-15"
+    AUD:
+      name: "Arcana Unleashed: Deadfall"
+      date: "2026-09-15"
     AWM:
       name: "Adventure with Muk"
       date: "2019-11-12"
@@ -60,9 +66,15 @@ config5e:
     BMT:
       name: "The Book of Many Things"
       date: "2023-11-14"
+    BQDD:
+      name: "Borderlands Quest: Dagger Danger!"
+      date: "2026-05-28"
     BQGT:
       name: "Borderlands Quest: Goblin Trouble"
       date: "2025-06-04"
+    CaBoMP:
+      name: "Crochet: A Book of Many Patterns"
+      date: "2026-03-31"
     CM:
       name: "Candlekeep Mysteries"
       date: "2021-03-16"
@@ -81,6 +93,9 @@ config5e:
     DD:
       name: "Dangerous Designs"
       date: "2020-03-17"
+    DDE:
+      name: "World of Warcraft: Deadmines Dungeon"
+      date: "2026-11-03"
     DIP:
       name: "Dragon of Icespire Peak"
       date: "2019-06-24"
@@ -217,6 +232,9 @@ config5e:
     HFFotM:
       name: "Heroes' Feast Flavors of the Multiverse"
       date: "2023-11-07"
+    HFLotT:
+      name: "Heroes' Feast: Legends of the Table"
+      date: "2026-09-15"
     HFStCM:
       name: "Heroes' Feast: Saving the Children's Menu"
       date: "2023-11-21"
@@ -238,6 +256,9 @@ config5e:
     HotDQ:
       name: "Hoard of the Dragon Queen"
       date: "2014-08-19"
+    ICC:
+      name: "World of Warcraft: Icecrown Citadel"
+      date: "2026-11-17"
     IDRotF:
       name: "Icewind Dale: Rime of the Frostmaiden"
       date: "2020-09-15"
@@ -379,12 +400,18 @@ config5e:
     PiP:
       name: "Peril in Pinegrove"
       date: "2023-11-20"
+    PL:
+      name: "Project_Lamordia"
+      date: "2026-10-13"
     PotA:
       name: "Princes of the Apocalypse"
       date: "2015-04-07"
     QftIS:
       name: "Quests from the Infinite Staircase"
       date: "2024-07-16"
+    RHW:
+      name: "Ravenloft: The Horrors Within"
+      date: "2026-06-16"
     RMBRE:
       name: "The Lost Dungeon of Rickedness: Big Rick Energy"
       date: "2019-11-19"
@@ -400,6 +427,9 @@ config5e:
     RtG:
       name: "Return to Glory"
       date: "2021-05-21"
+    RWG:
+      name: "Red Wizards' Gambit"
+      date: "2026-09-15"
     SAC:
       name: "Sage Advice Compendium"
       date: "2019-01-31"
@@ -457,6 +487,9 @@ config5e:
     SjA:
       name: "Spelljammer Academy"
       date: "2022-07-11"
+    SoS:
+      name: "Shadows of Sithicus"
+      date: "2026-05-29"
     TCE:
       name: "Tasha's Cauldron of Everything"
       date: "2020-11-17"
@@ -541,6 +574,9 @@ config5e:
     WDMM:
       name: "Waterdeep: Dungeon of the Mad Mage"
       date: "2018-11-20"
+    WoW:
+      name: "D&D: World of Warcraft"
+      date: "2026-11-17"
     WttHC:
       name: "Stranger Things: Welcome to the Hellfire Club"
       date: "2025-10-07"
@@ -565,6 +601,9 @@ config5e:
     XScreen:
       name: "Dungeon Master's Screen (2024)"
       date: "2024-11-12"
+    XScreenRHW:
+      name: "Dungeon Master's Screen; Ravenloft: The Horrors Within"
+      date: "2026-06-16"
   longToAbv:
     ALCurseOfStrahd: "ALCoS"
     ALElementalEvil: "ALEE"

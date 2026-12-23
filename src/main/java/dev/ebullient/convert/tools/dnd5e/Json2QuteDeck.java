@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.ebullient.convert.qute.ImageRef;
@@ -25,11 +24,11 @@ public class Json2QuteDeck extends Json2QuteCommon {
 
     @Override
     protected Tools5eQuteBase buildQuteResource() {
-        Tags tags = new Tags(sources);
+        Tags tags = new Tags(getSources());
         List<String> text = new ArrayList<>();
         List<Card> cards = new ArrayList<>();
 
-        appendToText(text, rootNode, "##");
+        appendToText(text, SourceField.entries.getFrom(rootNode), "##");
 
         boolean hasCardArt = DeckFields.hasCardArt.booleanOrDefault(rootNode, false);
         for (JsonNode cardRef : DeckFields.cards.iterateArrayFrom(rootNode)) {
@@ -45,16 +44,16 @@ public class Json2QuteDeck extends Json2QuteCommon {
             if (cardKey != null) {
                 JsonNode cardNode = index.getNode(cardKey);
                 if (cardNode == null) {
-                    tui().errorf("Unable to find %s referenced from %s", cardKey, sources.getKey());
+                    tui().errorf("Unable to find %s referenced from %s", cardKey, getSources().getKey());
                 } else {
                     appendCard(hasCardArt, cards, cardNode);
                 }
             }
         }
 
-        return new QuteDeck(sources,
+        return new QuteDeck(getSources(),
                 getName(),
-                getSourceText(sources),
+                getSourceText(getSources()),
                 getImage(DeckFields.back, rootNode),
                 cards,
                 String.join("\n", text),
@@ -83,15 +82,7 @@ public class Json2QuteDeck extends Json2QuteCommon {
 
     ImageRef getImage(JsonNodeReader field, JsonNode imgSource) {
         JsonNode imageRef = field.getFrom(imgSource);
-        if (imageRef != null) {
-            try {
-                JsonMediaHref mediaHref = mapper().treeToValue(imageRef, JsonMediaHref.class);
-                return buildImageRef(mediaHref, getImagePath());
-            } catch (JsonProcessingException | IllegalArgumentException e) {
-                tui().errorf("Unable to read media reference from %s", imageRef.toPrettyString());
-            }
-        }
-        return null;
+        return imageRef == null ? null : readImageRef(imageRef);
     }
 
     enum DeckFields implements JsonNodeReader {

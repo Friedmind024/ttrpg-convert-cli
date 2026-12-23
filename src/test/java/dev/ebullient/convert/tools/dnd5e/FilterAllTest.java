@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.ebullient.convert.TestUtils;
 import dev.ebullient.convert.tools.dnd5e.CommonDataTests.TestInput;
 import dev.ebullient.convert.tools.dnd5e.Json2QuteMonster.MonsterFields;
+import dev.ebullient.convert.tools.dnd5e.qute.QuteMonster;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
@@ -35,9 +36,12 @@ public class FilterAllTest {
                         "book": [
                             "XGE",
                             "XMM",
-                            "FRAiF"
+                            "FRAiF",
+                            "HF",
+                            "MOT"
                         ],
                         "adventure": [
+                            "COA",
                             "OotA",
                             "DIP"
                         ],
@@ -205,6 +209,7 @@ public class FilterAllTest {
             commonTests.assert_Present("item|chain (10 feet)|phb");
             commonTests.assert_Present("item|chain|xphb");
 
+            commonTests.assert_Present("monster|abjurer archmage|au");
             commonTests.assert_Present("monster|abjurer wizard|mpmm");
             commonTests.assert_Present("monster|abjurer|vgm");
             commonTests.assert_Present("monster|alkilith|mpmm");
@@ -258,6 +263,7 @@ public class FilterAllTest {
             commonTests.assert_Present("spell|blade barrier|phb");
             commonTests.assert_Present("spell|blade barrier|xphb");
             commonTests.assert_Present("spell|feeblemind|phb");
+            commonTests.assert_Present("spell|illusory dragon|au");
             commonTests.assert_Present("spell|illusory dragon|xge");
             commonTests.assert_Present("spell|illusory script|phb");
             commonTests.assert_Present("spell|illusory script|xphb");
@@ -354,6 +360,32 @@ public class FilterAllTest {
     }
 
     @Test
+    public void testKeyData() {
+        if (!commonTests.dataPresent) {
+            return;
+        }
+
+        // {@subclass} tags reference subclasses by short name ("Wild Magic"), not the full
+        // index name ("Path of Wild Magic"). SubclassKeyData.fromRefTag's short-name key
+        // should resolve through the real alias table to the full-name key.
+        assertThat(commonTests.index.getAliasOrDefault(SubclassKeyData.fromRefTag("Wild Magic|Barbarian||TCE").toKey()))
+                .isEqualTo("subclass|path of wild magic|barbarian|phb|tce");
+
+        // ItemProperty/ItemType.refTagToKey read the live TtrpgConfig singleton, which
+        // @AfterEach resets after every @Test in this class -- re-establish "all sources
+        // allowed" (this class's actual config) before relying on it here.
+        commonTests.configurator.allowSource("*");
+
+        // {@itemProperty 2H} (no explicit source) should default to XPHB, not PHB, once XPHB
+        // is available -- ItemProperty.defaultItemSource's config-driven PHB<->XPHB swap.
+        assertThat(ItemProperty.refTagToKey("2H").toKey()).isEqualTo("itemproperty|2h|xphb");
+
+        // {@itemType $G} (no explicit source) should default to XDMG, not DMG -- same
+        // config-driven swap, DMG<->XDMG group this time.
+        assertThat(ItemType.refTagToKey("$G").toKey()).isEqualTo("itemtype|$g|xdmg");
+    }
+
+    @Test
     public void testAdventures() {
         commonTests.testAdventures(outputPath);
     }
@@ -366,6 +398,11 @@ public class FilterAllTest {
     @Test
     public void testBooks() {
         commonTests.testBookList(outputPath);
+    }
+
+    @Test
+    public void testCharoptionList() {
+        commonTests.testCharoptionList(outputPath);
     }
 
     @Test
@@ -513,6 +550,26 @@ public class FilterAllTest {
         assertThat(MagicVariant.INSTANCE.hasRequiredProperty(x, adamantineArmor))
                 .describedAs("adamantineArmor: Hide Armor is MA")
                 .isTrue();
+
+        assertInheritedPsychicResistance("regal breastplate of the tyrant", "Regal Breastplate of the Tyrant");
+        assertInheritedPsychicResistance("subjugating breastplate of the tyrant", "Subjugating Breastplate of the Tyrant");
+    }
+
+    private void assertInheritedPsychicResistance(String keyName, String displayName) {
+        JsonNode item = commonTests.index.getNode("item|" + keyName + "|au");
+        assertThat(item)
+                .describedAs("%s should be present in the prepared item index", displayName)
+                .isNotNull();
+        assertThat(Json2QuteItem.ItemField.resist.getListOfStrings(item, commonTests.tui))
+                .describedAs("%s should contain inherited Psychic resistance", displayName)
+                .containsExactly("psychic");
+
+        String rendered = commonTests.templates
+                .render(new Json2QuteItem(commonTests.index, Tools5eIndexType.item, item).build());
+        assertThat(rendered)
+                .describedAs("%s should render inherited Psychic resistance", displayName)
+                .contains("to psychic damage")
+                .doesNotContain("getFullImmRes");
     }
 
     @Test
@@ -557,6 +614,22 @@ public class FilterAllTest {
     }
 
     @Test
+    public void testMonsterConditionImmunityRepresentations() {
+        if (!commonTests.dataPresent) {
+            return;
+        }
+
+        JsonNode source = commonTests.index.getOrigin("monster|aberrant zealot|pabtso");
+        QuteMonster monster = (QuteMonster) new Json2QuteMonster(
+                commonTests.index, Tools5eIndexType.monster, source).build();
+
+        assertThat(monster.immuneResist.conditionImmune)
+                .contains("[blinded]", "[charmed]");
+        assertThat(monster.immuneResist.conditionImmuneList)
+                .containsExactly("blinded", "charmed", "frightened", "grappled", "restrained");
+    }
+
+    @Test
     public void testObjectList() {
         commonTests.testObjectList(outputPath);
     }
@@ -574,6 +647,11 @@ public class FilterAllTest {
     @Test
     public void testRaceList() {
         commonTests.testRaceList(outputPath);
+    }
+
+    @Test
+    public void testRecipeList() {
+        commonTests.testRecipeList(outputPath);
     }
 
     @Test

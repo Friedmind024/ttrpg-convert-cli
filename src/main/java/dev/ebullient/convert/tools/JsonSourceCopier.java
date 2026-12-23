@@ -238,14 +238,28 @@ public abstract class JsonSourceCopier<T extends IndexType> implements JsonTextC
             }
             return value;
         }
-        Matcher matcher = VARIABLE_SUBST_PAT.matcher(value.toString());
-        if (matcher.find()) {
+        String text = value.asText();
+        Matcher matcher = VARIABLE_SUBST_PAT.matcher(text);
+        if (!matcher.find()) {
+            return value;
+        }
+
+        StringBuilder result = new StringBuilder();
+        int lastEnd = 0;
+        matcher.reset();
+        while (matcher.find()) {
             String[] params = matcher.group("variable").split("__");
             TemplateVariable variableMode = TemplateVariable.valueFrom(params[0]);
-            return resolveDynamicVariable(
+            JsonNode resolved = resolveDynamicVariable(
                     originKey, value, target, variableMode, Arrays.copyOfRange(params, 1, params.length));
+            result.append(text, lastEnd, matcher.start());
+            // On failure, resolveDynamicVariable returns the original (unresolved) `value` node;
+            // leave that occurrence's raw token text in place rather than re-inserting the whole string.
+            result.append(resolved == value ? matcher.group() : resolved.asText());
+            lastEnd = matcher.end();
         }
-        return value;
+        result.append(text, lastEnd, text.length());
+        return new TextNode(result.toString());
     }
 
     /** Set the target prop which corresponds to the prop in {@code modInfo} to the value from {@code modInfo}. */
@@ -273,12 +287,12 @@ public abstract class JsonSourceCopier<T extends IndexType> implements JsonTextC
         }
     }
 
-    /** Set the target prop which corresponds to the prop in {@code modInfo} to the value from {@code modInfo}. */
+    /** Wrap the existing string value at the target prop with a prefix and suffix from {@code modInfo}. */
     private void doPrefixSuffixStringProp(String originKey, JsonNode modInfo, String prop, ObjectNode target) {
-        // target.(prop . modinfo.prop) = modinfo.value
+        // target.(prop . modinfo.prop) = prefix + target.(prop . modinfo.prop) + suffix
         String propPath = MetaFields.prop.getTextOrEmpty(modInfo);
         if (!"*".equals(prop)) {
-            // target.(prop . modinfo.prop) = modinfo.value
+            // target.(prop . modinfo.prop) = prefix + target.(prop . modinfo.prop) + suffix
             propPath = prop + "." + propPath;
         }
         String prefix = MetaFields.prefix.getTextOrEmpty(modInfo);
@@ -292,21 +306,22 @@ public abstract class JsonSourceCopier<T extends IndexType> implements JsonTextC
         if (targetValue == null || !targetValue.isTextual()) {
             return;
         }
-        // Update the string value, add prefix and suffix
-        targetRw.put(path[1],
-                prefix
-                        + MetaFields.value.getTextOrEmpty(modInfo)
-                        + suffix);
+        // Wrap the existing string value with prefix and suffix
+        targetRw.put(path[1], prefix + targetValue.asText() + suffix);
     }
 
     private String nodePath(String propPath) {
         return "/" + String.join("/", propPath.split("\\."));
     }
 
+    /**
+     * Split a dotted prop path into a JSON-pointer prefix (for {@code withObject}) and the
+     * final plain field name (for {@code set}/{@code get}/{@code put}).
+     */
     private String[] splitLastPropPath(String propPath) {
         String nodePath = nodePath(propPath);
         int lastPropIdx = nodePath.lastIndexOf('/');
-        return new String[] { nodePath.substring(0, lastPropIdx), nodePath.substring(lastPropIdx) };
+        return new String[] { nodePath.substring(0, lastPropIdx), nodePath.substring(lastPropIdx + 1) };
     }
 
     private void doAppendText(String originKey, JsonNode modInfo, JsonNode copyFrom, String prop, ObjectNode target) {

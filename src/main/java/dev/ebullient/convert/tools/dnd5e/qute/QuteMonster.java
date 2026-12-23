@@ -58,6 +58,8 @@ public class QuteMonster extends Tools5eQuteBase {
     public final ImmuneResist immuneResist;
     /** Creature gear as list of item links */
     public final List<String> gear;
+    /** Creature treasure themes as a list of links to the Random Magic Items tables (2024+) */
+    public final List<String> treasure;
 
     /** Creature speed as a comma-separated list */
     public final String speed;
@@ -88,6 +90,10 @@ public class QuteMonster extends Tools5eQuteBase {
     public final String environment;
     /** Token image as {@link dev.ebullient.convert.qute.ImageRef} */
     public final ImageRef token;
+    /**
+     * Markdown link back to the originating "choose"-type entry or base monster, if this entry was generated/hydrated from one
+     */
+    public final String parentLink;
 
     private final List<Spellcasting> spellcasting;
 
@@ -95,12 +101,12 @@ public class QuteMonster extends Tools5eQuteBase {
             String subtype, String alignment,
             AcHp acHp, String speed,
             AbilityScores scores, SavesAndSkills savesSkills, String senses, int passive,
-            ImmuneResist immuneResist, List<String> gear,
+            ImmuneResist immuneResist, List<String> gear, List<String> treasure,
             String languages, String cr, String pb, Initiative initiative,
             Traits traits,
             List<Spellcasting> spellcasting,
             String description, String environment,
-            ImageRef tokenImage, List<ImageRef> images, Tags tags) {
+            ImageRef tokenImage, List<ImageRef> images, Tags tags, String parentLink) {
 
         super(sources, name, source, images, description, tags);
 
@@ -119,6 +125,7 @@ public class QuteMonster extends Tools5eQuteBase {
         this.passive = passive;
         this.immuneResist = immuneResist;
         this.gear = gear;
+        this.treasure = treasure;
         this.languages = languages;
         this.cr = cr;
         this.pb = pb;
@@ -128,6 +135,7 @@ public class QuteMonster extends Tools5eQuteBase {
         this.description = description;
         this.environment = environment;
         this.token = tokenImage;
+        this.parentLink = parentLink;
 
         if (isPresent(spellcasting)) {
             for (var sc : spellcasting) {
@@ -218,6 +226,10 @@ public class QuteMonster extends Tools5eQuteBase {
 
     /** Creature type (lowercase) and subtype if present: `{resource.type} ({resource.subtype})` */
     public String getFullType() {
+        if (type != null && type.startsWith("Choose one of ")) {
+            return "creature (choose one of " + type.substring("Choose one of ".length()) + ")"
+                    + ((subtype == null || subtype.isEmpty()) ? "" : " (" + subtype + ")");
+        }
         return type + ((subtype == null || subtype.isEmpty()) ? "" : " (" + subtype + ")");
     }
 
@@ -383,6 +395,10 @@ public class QuteMonster extends Tools5eQuteBase {
         addIntegerUnlessEmpty(map, "hp", acHp.hp);
         addUnlessEmpty(map, "hit_dice", acHp.hitDice);
 
+        if (acHp.hp == null) {
+            addUnlessEmpty(map, "hp", acHp.hpText);
+        }
+
         if (initiative != null) {
             map.put("modifier", initiative.bonus);
             // TODO: passive initiative?
@@ -404,6 +420,7 @@ public class QuteMonster extends Tools5eQuteBase {
         addUnlessEmpty(map, "damage_immunities", immuneResist.immune);
         addUnlessEmpty(map, "condition_immunities", immuneResist.conditionImmune);
         addUnlessEmpty(map, "gear", gear);
+        addUnlessEmpty(map, "treasure", treasure);
         map.put("senses", (senses.isBlank() ? "" : senses + ", ") + "passive Perception " + passive);
         map.put("languages", languages);
         addUnlessEmpty(map, "cr", cr);

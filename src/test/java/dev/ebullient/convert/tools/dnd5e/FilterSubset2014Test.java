@@ -183,6 +183,7 @@ public class FilterSubset2014Test {
             commonTests.assert_Present("item|chain (10 feet)|phb");
             commonTests.assert_MISSING("item|chain|xphb");
 
+            commonTests.assert_MISSING("monster|abjurer archmage|au");
             commonTests.assert_MISSING("monster|abjurer wizard|mpmm");
             commonTests.assert_MISSING("monster|abjurer|vgm");
             commonTests.assert_MISSING("monster|alkilith|mpmm");
@@ -236,6 +237,7 @@ public class FilterSubset2014Test {
             commonTests.assert_Present("spell|blade barrier|phb");
             commonTests.assert_MISSING("spell|blade barrier|xphb");
             commonTests.assert_Present("spell|feeblemind|phb");
+            commonTests.assert_MISSING("spell|illusory dragon|au");
             commonTests.assert_Present("spell|illusory dragon|xge");
             commonTests.assert_Present("spell|illusory script|phb");
             commonTests.assert_MISSING("spell|illusory script|xphb");
@@ -326,5 +328,32 @@ public class FilterSubset2014Test {
             commonTests.assert_Present("subrace|tiefling|tiefling|phb|phb");
             commonTests.assert_MISSING("subrace|vampire (ixalan)|vampire|psz|psx");
         }
+    }
+
+    @Test
+    public void testKeyData() {
+        if (!commonTests.dataPresent) {
+            return;
+        }
+
+        // ItemProperty/ItemType.refTagToKey read the live TtrpgConfig singleton, which
+        // @AfterEach resets after every @Test in this class -- re-establish this class's
+        // actual sources before relying on it here.
+        commonTests.configurator.allowSource("phb");
+        commonTests.configurator.allowSource("dmg");
+        commonTests.configurator.allowSource("mm");
+        commonTests.configurator.allowSource("tce");
+        commonTests.configurator.allowSource("xge");
+
+        // XPHB/XDMG are not loaded here, so {@itemProperty 2H}/{@itemType $G} (no explicit
+        // source) should default to PHB/DMG -- ItemProperty/ItemType.defaultItemSource.
+        assertThat(ItemProperty.refTagToKey("2H").toKey()).isEqualTo("itemproperty|2h|phb");
+        assertThat(ItemType.refTagToKey("$G").toKey()).isEqualTo("itemtype|$g|dmg");
+
+        // {@subclass} tags reference subclasses by short name ("Life"), not the full index
+        // name ("Life Domain"). SubclassKeyData.fromRefTag's short-name key should resolve
+        // through the real alias table to the full-name key.
+        assertThat(commonTests.index.getAliasOrDefault(SubclassKeyData.fromRefTag("Life|Cleric").toKey()))
+                .isEqualTo("subclass|life domain|cleric|phb|phb");
     }
 }

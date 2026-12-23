@@ -33,15 +33,18 @@ public class Json2QuteBastion extends Json2QuteCommon {
 
         List<ImageRef> fluffImages = new ArrayList<>();
         List<String> text = getFluff(Tools5eIndexType.facilityFluff, "##", fluffImages);
-        appendToText(text, rootNode, "##");
+        appendToText(text, SourceField.entries.getFrom(rootNode), "##");
 
         String type = BastionFields.facilityType.getTextOrThrow(rootNode);
 
         String prereqs = "";
+        String prereqs2024 = "";
         if (BastionFields.prerequisite.existsIn(rootNode)) {
-            prereqs = listPrerequisites(rootNode);
+            prereqs = listPrerequisites(rootNode, false);
+            prereqs2024 = listPrerequisites(rootNode, true);
         } else if (!"basic".equals(type)) {
             prereqs = "None";
+            prereqs2024 = "None";
         }
 
         List<Hireling> hirelings = new ArrayList<>();
@@ -65,13 +68,14 @@ public class Json2QuteBastion extends Json2QuteCommon {
         }
 
         return new QuteBastion(
-                sources,
+                getSources(),
                 getName(),
                 getSourceText(getSources()),
                 hirelings,
                 BastionFields.level.getTextOrEmpty(rootNode),
                 BastionFields.orders.getListOfStrings(rootNode, tui()),
                 prereqs,
+                prereqs2024,
                 spaces,
                 type,
                 String.join("\n", text),

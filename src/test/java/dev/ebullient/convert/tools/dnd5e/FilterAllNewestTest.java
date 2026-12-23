@@ -175,6 +175,7 @@ public class FilterAllNewestTest {
             commonTests.assert_MISSING("item|chain (10 feet)|phb");
             commonTests.assert_Present("item|chain|xphb");
 
+            commonTests.assert_Present("monster|abjurer archmage|au");
             commonTests.assert_Present("monster|abjurer wizard|mpmm");
             commonTests.assert_MISSING("monster|abjurer|vgm");
             commonTests.assert_Present("monster|alkilith|mpmm");
@@ -228,7 +229,8 @@ public class FilterAllNewestTest {
             commonTests.assert_MISSING("spell|blade barrier|phb");
             commonTests.assert_Present("spell|blade barrier|xphb");
             commonTests.assert_MISSING("spell|feeblemind|phb");
-            commonTests.assert_Present("spell|illusory dragon|xge");
+            commonTests.assert_Present("spell|illusory dragon|au");
+            commonTests.assert_MISSING("spell|illusory dragon|xge");
             commonTests.assert_MISSING("spell|illusory script|phb");
             commonTests.assert_Present("spell|illusory script|xphb");
             commonTests.assert_Present("spell|wrath of nature|xge");
@@ -242,7 +244,7 @@ public class FilterAllNewestTest {
             commonTests.assert_Present("trap|falling net|xdmg");
             commonTests.assert_MISSING("trap|pits|dmg");
             commonTests.assert_MISSING("trap|poison darts|dmg");
-            commonTests.assert_Present("trap|poison needle trap|xge");
+            commonTests.assert_MISSING("trap|poison needle trap|xge");
             commonTests.assert_MISSING("trap|poison needle|dmg");
             commonTests.assert_Present("trap|poisoned darts|xdmg");
             commonTests.assert_MISSING("trap|rolling sphere|dmg");

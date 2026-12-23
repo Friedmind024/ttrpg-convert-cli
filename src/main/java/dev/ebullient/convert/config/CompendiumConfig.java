@@ -90,6 +90,7 @@ public class CompendiumConfig {
     ReprintBehavior reprintBehavior = ReprintBehavior.newest;
     boolean racesAsSpecies = false;
     boolean splitRules = false;
+    boolean onlyReferencedTables = false;
     final Set<String> allowedSources = new HashSet<>();
     final Set<String> includedKeys = new HashSet<>();
     final Set<String> includedGroups = new HashSet<>();
@@ -101,6 +102,7 @@ public class CompendiumConfig {
     final Map<String, String> defaultSource = new HashMap<>();
     final Map<String, Path> customTemplates = new HashMap<>();
     final Map<String, String> sourceIdAlias = new HashMap<>();
+    boolean configError = false;
 
     CompendiumConfig(Datasource datasource, Tui tui) {
         this.datasource = datasource;
@@ -133,6 +135,10 @@ public class CompendiumConfig {
 
     public boolean splitRules() {
         return splitRules;
+    }
+
+    public boolean onlyReferencedTables() {
+        return onlyReferencedTables;
     }
 
     public boolean allSources() {
@@ -260,10 +266,16 @@ public class CompendiumConfig {
         return customTemplates.get(id);
     }
 
+    public boolean configError() {
+        return configError;
+    }
+
     public void readConfigurationIfPresent(JsonNode node) {
         if (userConfigPresent(node)) {
             Configurator c = new Configurator(this);
-            c.readConfigIfPresent(node);
+            if (!c.readConfigIfPresent(node)) {
+                configError = true;
+            }
         }
     }
 
@@ -386,14 +398,15 @@ public class CompendiumConfig {
          *
          * @param node
          */
-        public void readConfigIfPresent(JsonNode node) {
+        public boolean readConfigIfPresent(JsonNode node) {
             if (userConfigPresent(node)) {
                 CompendiumConfig cfg = TtrpgConfig.getConfig();
-                readConfig(cfg, node);
+                return readConfig(cfg, node);
             }
+            return true;
         }
 
-        private void readConfig(CompendiumConfig config, JsonNode node) {
+        private boolean readConfig(CompendiumConfig config, JsonNode node) {
             UserConfig input = Tui.MAPPER.convertValue(node, UserConfig.class);
 
             if (input.useDiceRoller != null || input.yamlStatblocks != null) {
@@ -429,7 +442,9 @@ public class CompendiumConfig {
             if (!input.template.isEmpty()) {
                 TemplatePaths tplPaths = new TemplatePaths();
                 input.template.forEach((key, value) -> tplPaths.setCustomTemplate(key, Path.of(value)));
-                tplPaths.verify(tui);
+                if (!tplPaths.verify(tui)) {
+                    return false;
+                }
                 config.customTemplates.putAll(tplPaths.customTemplates);
             }
 
@@ -442,6 +457,11 @@ public class CompendiumConfig {
             if (input.splitRules != null && input.splitRules) {
                 config.splitRules = true;
             }
+
+            if (input.onlyReferencedTables != null && input.onlyReferencedTables) {
+                config.onlyReferencedTables = true;
+            }
+            return true;
         }
     }
 

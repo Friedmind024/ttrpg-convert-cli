@@ -8,11 +8,13 @@ import java.util.Map;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.ebullient.convert.io.MarkdownWriter;
+import dev.ebullient.convert.io.MarkdownWriter.IndexContext;
 import dev.ebullient.convert.io.Msg;
 import dev.ebullient.convert.qute.QuteBase;
 import dev.ebullient.convert.qute.QuteNote;
 import dev.ebullient.convert.tools.IndexType;
 import dev.ebullient.convert.tools.MarkdownConverter;
+import dev.ebullient.convert.tools.dnd5e.JsonSource.Tools5eFields;
 import dev.ebullient.convert.tools.dnd5e.OptionalFeatureIndex.OptionalFeatureType;
 import dev.ebullient.convert.tools.dnd5e.qute.Tools5eQuteNote;
 
@@ -60,26 +62,39 @@ public class Tools5eMarkdownConverter implements MarkdownConverter {
         index.tui().verbosef("Converting data: %s", types);
 
         WritingQueue queue = new WritingQueue();
-        for (var entry : index.includedEntries()) {
-            final String key = entry.getKey();
-            final JsonNode jsonSource = entry.getValue();
 
-            Tools5eIndexType nodeType = Tools5eIndexType.getTypeFromKey(key);
-            if (types.contains(Tools5eIndexType.race) && nodeType == Tools5eIndexType.subrace) {
-                // include subrace with race
-            } else if (!types.contains(nodeType)) {
-                continue;
-            }
+        boolean hasTables = types.stream()
+                .anyMatch(t -> t == Tools5eIndexType.table || t == Tools5eIndexType.tableGroup);
+        boolean hasNonTables = types.stream()
+                .anyMatch(t -> t != Tools5eIndexType.table && t != Tools5eIndexType.tableGroup);
 
-            if (nodeType.writeFile()) {
-                writeQuteBaseFiles(nodeType, key, jsonSource, queue);
-            } else if (nodeType.isOutputType() && nodeType.useQuteNote()) {
-                writeQuteNoteFiles(nodeType, key, jsonSource, queue);
-            }
+        if (hasTables && hasNonTables && index.cfg().onlyReferencedTables()) {
+            // Non-tables first: renders content and populates referencedTableKeys
+            _writeFiles(types.stream()
+                    .filter(t -> t != Tools5eIndexType.table && t != Tools5eIndexType.tableGroup)
+                    .toList(), queue, false);
+            // Tables second: only write those actually linked from included content
+            _writeFiles(types.stream()
+                    .filter(t -> t == Tools5eIndexType.table || t == Tools5eIndexType.tableGroup)
+                    .toList(), queue, true);
+        } else {
+            // Config not set, only tables, or only non-tables — single pass, no filtering
+            _writeFiles(types, queue, false);
         }
 
-        writer.writeFiles(index.compendiumFilePath(), queue.baseCompendium);
-        writer.writeFiles(index.rulesFilePath(), queue.baseRules);
+        IndexContext ctx = new IndexContext(name -> switch (name) {
+            case "npc" -> "NPC";
+            case "traps-hazards" -> "Traps & Hazards";
+            default -> MarkdownWriter.toTitle(name);
+        }, path -> {
+            if (path.toString().contains("books") || path.toString().contains("adventures")) {
+                return MarkdownWriter.sortEntryByPath;
+            }
+            return MarkdownWriter.sortEntryByTitle;
+        });
+
+        writer.writeFiles(index.compendiumFilePath(), queue.baseCompendium, ctx);
+        writer.writeFiles(index.rulesFilePath(), queue.baseRules, ctx);
 
         for (Json2QuteCommon value : queue.combinedDocs.values()) {
             append(value.type, value.buildNote(), queue.noteCompendium, queue.noteRules);
@@ -99,10 +114,45 @@ public class Tools5eMarkdownConverter implements MarkdownConverter {
             queue.noteCompendium.addAll(new BackgroundTraits2Note(index).buildNotes());
         }
 
-        writer.writeNotes(index.compendiumFilePath(), queue.noteCompendium, true);
-        writer.writeNotes(index.rulesFilePath(), queue.noteRules, false);
+        writer.writeNotes(index.compendiumFilePath(), queue.noteCompendium, true, ctx);
+        writer.writeNotes(index.rulesFilePath(), queue.noteRules, false, ctx);
+
+        writer.writeIndexes(ctx);
 
         return this;
+    }
+
+    private void _writeFiles(List<? extends IndexType> types, WritingQueue queue, boolean filterTables) {
+        for (var entry : index.includedEntries()) {
+            final String key = entry.getKey();
+            final JsonNode jsonSource = entry.getValue();
+
+            Tools5eIndexType nodeType = Tools5eIndexType.getTypeFromKey(key);
+            if (types.contains(Tools5eIndexType.race) && nodeType == Tools5eIndexType.subrace) {
+                // include subrace with race
+            } else if (!types.contains(nodeType)) {
+                continue;
+            }
+
+            if (nodeType.writeFile()) {
+                writeQuteBaseFiles(nodeType, key, jsonSource, queue);
+            } else if (nodeType.isOutputType() && nodeType.useQuteNote()) {
+                if (filterTables && (nodeType == Tools5eIndexType.table || nodeType == Tools5eIndexType.tableGroup)) {
+                    Tools5eSources sources = Tools5eSources.findSources(key);
+                    // Write if linked from rendered content, or explicitly targeted by a filter rule
+                    boolean explicitlyIncluded = sources != null
+                            && sources.filterRuleApplied()
+                            && sources.includedByConfig();
+                    if (index.isTableReferenced(key) || explicitlyIncluded) {
+                        writeQuteNoteFiles(nodeType, key, jsonSource, queue);
+                    } else {
+                        index.tui().logf(Msg.FILTER, "(drop | unreferenced) %s", key);
+                    }
+                } else {
+                    writeQuteNoteFiles(nodeType, key, jsonSource, queue);
+                }
+            }
+        }
     }
 
     private void writeQuteBaseFiles(Tools5eIndexType type, String key, JsonNode jsonSource, WritingQueue queue) {
@@ -118,6 +168,7 @@ public class Tools5eMarkdownConverter implements MarkdownConverter {
         } else {
             QuteBase converted = switch (type) {
                 case background -> new Json2QuteBackground(index, type, jsonSource).build();
+                case charoption -> new Json2QuteCharoption(index, type, jsonSource).build();
                 case deck -> new Json2QuteDeck(index, type, jsonSource).build();
                 case deity -> new Json2QuteDeity(index, type, jsonSource).build();
                 case facility -> new Json2QuteBastion(index, type, jsonSource).build();
@@ -129,6 +180,7 @@ public class Tools5eMarkdownConverter implements MarkdownConverter {
                 case optfeature -> new Json2QuteOptionalFeature(index, type, jsonSource).build();
                 case psionic -> new Json2QutePsionicTalent(index, type, jsonSource).build();
                 case race, subrace -> new Json2QuteRace(index, type, jsonSource).build();
+                case recipe -> new Json2QuteRecipe(index, type, jsonSource).build();
                 case reward -> new Json2QuteReward(index, type, jsonSource).build();
                 case spell -> new Json2QuteSpell(index, type, jsonSource).build();
                 case vehicle -> new Json2QuteVehicle(index, type, jsonSource).build();
@@ -155,7 +207,7 @@ public class Tools5eMarkdownConverter implements MarkdownConverter {
             case adventureData, bookData -> {
                 String metadataKey = key.replace("data|", "|");
                 JsonNode metadata = index.getOrigin(metadataKey);
-                if (!node.has("data")) {
+                if (!Tools5eFields.data.existsIn(node)) {
                     index.tui().errorf("No data for %s", key);
                 } else if (metadata == null) {
                     index.tui().errorf("Unable to find metadata (%s) for %s", metadataKey, key);

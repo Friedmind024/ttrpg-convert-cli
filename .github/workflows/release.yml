@@ -20,7 +20,7 @@ on:
         type: boolean
 
 env:
-  JAVA_VERSION: 17
+  JAVA_VERSION: 21
   JAVA_DISTRO: temurin
   GRAALVM_DIST: graalvm-community
   GH_BOT_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,14 +50,14 @@ jobs:
       contents: write
       actions: write
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Fetches all tags for the repo
       - name: Fetch tags
         run: git fetch --depth=1 origin +refs/tags/*:refs/tags/*
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: ${{ env.JAVA_DISTRO }}
@@ -85,14 +85,14 @@ jobs:
           zip -r target/${ARTIFACT}-${NEXT}-examples.zip docs examples default
 
       - name: Upload ${{ steps.git-commit-tag.outputs.artifact }}-${{ steps.git-commit-tag.outputs.next }}-runner.jar
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload-jar
         with:
           name: artifacts-runner
           path: target/${{ steps.git-commit-tag.outputs.artifact }}-${{ steps.git-commit-tag.outputs.next }}-runner.jar
 
       - name: Upload ${{ steps.git-commit-tag.outputs.artifact }}-${{ steps.git-commit-tag.outputs.next }}-examples.zip
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload-zip
         with:
           name: artifacts-examples
@@ -100,17 +100,19 @@ jobs:
 
   native-binaries:
     needs: build_tag
-    uses: ebullient/workflows/.github/workflows/java-release-native-binaries.yml@65cfcd66420f2a8032c82e84bd6688a1a64713a9 # 2.0.1
+    uses: ebullient/workflows/.github/workflows/java-release-native-binaries.yml@348c59da26b487e1cd40cc9c485a25b3bc43933e # 0.2.4
     permissions:
       contents: read
       actions: write
     with:
+      artifact: ${{ needs.build_tag.outputs.artifact }}
       version: ${{ needs.build_tag.outputs.version }}
+      native_java_version: 25.0.4
     secrets: inherit
 
   release:
     needs: [build_tag, native-binaries]
-    uses: ebullient/workflows/.github/workflows/jreleaser-release.yml@65cfcd66420f2a8032c82e84bd6688a1a64713a9 # 2.0.1
+    uses: ebullient/workflows/.github/workflows/jreleaser-release.yml@348c59da26b487e1cd40cc9c485a25b3bc43933e # 0.2.4
     permissions:
       contents: write
       actions: write
@@ -123,7 +125,7 @@ jobs:
 
   release-prep-next:
     needs: [build_tag, release]
-    uses: ebullient/workflows/.github/workflows/java-release-prep-next.yml@65cfcd66420f2a8032c82e84bd6688a1a64713a9 # 2.0.1
+    uses: ebullient/workflows/.github/workflows/java-release-prep-next.yml@348c59da26b487e1cd40cc9c485a25b3bc43933e # 0.2.4
     permissions:
       contents: write
     with:

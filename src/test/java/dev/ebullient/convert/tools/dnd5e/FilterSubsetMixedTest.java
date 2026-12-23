@@ -16,7 +16,6 @@ import dev.ebullient.convert.tools.dnd5e.CommonDataTests.TestInput;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
-
 public class FilterSubsetMixedTest {
     static CommonDataTests commonTests;
     static final TestInput testInput = TestInput.subsetMixed;
@@ -34,7 +33,8 @@ public class FilterSubsetMixedTest {
                         ],
                         "adventure": [
                             "PaBTSO",
-                            "OotA"
+                            "OotA",
+                            "WBtW"
                         ],
                         "reference": [
                             "MM",
@@ -96,6 +96,7 @@ public class FilterSubsetMixedTest {
 
             assertThat(config.sourceIncluded("PaBTSO")).isTrue();
             assertThat(config.sourceIncluded("OotA")).isTrue();
+            assertThat(config.sourceIncluded("WBtW")).isTrue();
             assertThat(config.sourceIncluded("LMOP")).isFalse();
 
             commonTests.assert_MISSING("action|attack|phb");
@@ -204,6 +205,7 @@ public class FilterSubsetMixedTest {
             commonTests.assert_MISSING("item|chain (10 feet)|phb");
             commonTests.assert_Present("item|chain|xphb");
 
+            commonTests.assert_MISSING("monster|abjurer archmage|au");
             commonTests.assert_Present("monster|abjurer wizard|mpmm");
             commonTests.assert_MISSING("monster|abjurer|vgm");
             commonTests.assert_Present("monster|alkilith|mpmm");
@@ -257,6 +259,7 @@ public class FilterSubsetMixedTest {
             commonTests.assert_MISSING("spell|blade barrier|phb");
             commonTests.assert_Present("spell|blade barrier|xphb");
             commonTests.assert_MISSING("spell|feeblemind|phb");
+            commonTests.assert_MISSING("spell|illusory dragon|au");
             commonTests.assert_Present("spell|illusory dragon|xge");
             commonTests.assert_MISSING("spell|illusory script|phb");
             commonTests.assert_Present("spell|illusory script|xphb");
@@ -272,7 +275,7 @@ public class FilterSubsetMixedTest {
             commonTests.assert_MISSING("trap|pits|dmg");
             commonTests.assert_MISSING("trap|poison darts|dmg");
             commonTests.assert_Present("trap|poisoned darts|xdmg");
-            commonTests.assert_Present("trap|poison needle trap|xge");
+            commonTests.assert_MISSING("trap|poison needle trap|xge");
             commonTests.assert_MISSING("trap|poison needle|dmg");
             commonTests.assert_MISSING("trap|rolling sphere|dmg");
             commonTests.assert_Present("trap|rolling stone|xdmg");
@@ -342,6 +345,30 @@ public class FilterSubsetMixedTest {
             commonTests.assert_MISSING("subrace|tiefling (zariel)|tiefling|phb|mtf");
             commonTests.assert_MISSING("subrace|tiefling|tiefling|phb|phb");
             commonTests.assert_MISSING("subrace|vampire (ixalan)|vampire|psz|psx");
+
+            // referenced-only creatures: defined in VGM (not independently selected),
+            // referenced by WBtW (selected) without redefinition, but reprinted in MPMM
+            // (also selected) -- reprint collapse still applies, so the reference
+            // resolves through to the MPMM version rather than keeping the VGM original.
+            commonTests.assert_MISSING("monster|darkling|vgm");
+            commonTests.assert_MISSING("monster|darkling elder|vgm");
+            commonTests.assert_MISSING("monster|boggle|vgm");
+            commonTests.assert_MISSING("monster|korred|vgm");
+            commonTests.assert_MISSING("monster|quickling|vgm");
+            commonTests.assert_MISSING("monster|redcap|vgm");
+
+            assertThat(commonTests.index.getAliasOrDefault("monster|darkling|vgm"))
+                    .isEqualTo("monster|darkling|mpmm");
+            assertThat(commonTests.index.getAliasOrDefault("monster|darkling elder|vgm"))
+                    .isEqualTo("monster|darkling elder|mpmm");
+            assertThat(commonTests.index.getAliasOrDefault("monster|boggle|vgm"))
+                    .isEqualTo("monster|boggle|mpmm");
+            assertThat(commonTests.index.getAliasOrDefault("monster|korred|vgm"))
+                    .isEqualTo("monster|korred|mpmm");
+            assertThat(commonTests.index.getAliasOrDefault("monster|quickling|vgm"))
+                    .isEqualTo("monster|quickling|mpmm");
+            assertThat(commonTests.index.getAliasOrDefault("monster|redcap|vgm"))
+                    .isEqualTo("monster|redcap|mpmm");
 
             // specific for this combination of features (homebrew)
             var dirgeSinger = "subclass|college of the dirge singer|bard|phb|exploringeberron";

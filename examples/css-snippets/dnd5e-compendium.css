@@ -1,29 +1,29 @@
 @charset "UTF-8";
 /*! Source: https://github.com/ebullient/ttrpg-convert-cli/blob/main/src/scss/dnd5e-compendium.scss */
 body {
-  --admonition-charm: 211,141,159;
+  --admonition-charm: rgb(211,141,159);
   --admonition-charm-text: var(--admonition-charm);
-  --admonition-letter: 98, 159, 197;
-  --admonition-npc: 102, 121, 137;
-  --admonition-scene: 139, 167, 145;
-  --admonition-skill: 236,201,134;
+  --admonition-letter: rgb(98, 159, 197);
+  --admonition-npc: rgb(102, 121, 137);
+  --admonition-scene: rgb(139, 167, 145);
+  --admonition-skill: rgb(236,201,134);
   --admonition-skill-text: var(--admonition-skill);
-  --admonition-weather: 53,119,174;
-  --admonition-flowchart: 72,72,72;
+  --admonition-weather: rgb(53,119,174);
+  --admonition-flowchart: rgb(72,72,72);
 }
 
 .theme-light {
-  --admonition-charm: 222,170,184;
-  --admonition-charm-text: 167,92,112;
-  --admonition-npc: 58, 125, 127;
-  --admonition-scene: 92, 122, 99;
-  --admonition-skill: 221,178,84;
-  --admonition-skill-text: 157,101,83;
+  --admonition-charm: rgb(222,170,184);
+  --admonition-charm-text: rgb(167,92,112);
+  --admonition-npc: rgb(58, 125, 127);
+  --admonition-scene: rgb(92, 122, 99);
+  --admonition-skill: rgb(221,178,84);
+  --admonition-skill-text: rgb(157,101,83);
 }
 
 .callout[data-callout=charm] {
   --callout-color: var(--admonition-charm);
-  --callout-title-color: rgb(var(--admonition-charm-text));
+  --callout-title-color: var(--admonition-charm-text);
 }
 .callout[data-callout=charm] .callout-title {
   color: var(--callout-title-color);
@@ -44,7 +44,7 @@ body {
 
 .callout[data-callout=skill] {
   --callout-color: var(--admonition-skill);
-  --callout-title-color: rgb(var(--admonition-skill-text));
+  --callout-title-color: var(--admonition-skill-text);
 }
 
 .callout[data-callout=weather] {
@@ -63,6 +63,7 @@ body {
 }
 
 .json5e-background div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
+.json5e-charoption div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-class div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-deck div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-deity div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
@@ -74,12 +75,14 @@ body {
 .json5e-object div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-psionic div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-race div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
+.json5e-recipe div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-reward div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-spell div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]),
 .json5e-vehicle div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]) {
   position: relative;
 }
 .json5e-background div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
+.json5e-charoption div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-class div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-deck div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-deity div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
@@ -91,6 +94,7 @@ body {
 .json5e-object div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-psionic div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-race div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
+.json5e-recipe div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-reward div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-spell div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after,
 .json5e-vehicle div:has(> .callout[data-callout=flowchart]):has(+ div > .callout[data-callout=flowchart]):after {
@@ -107,6 +111,7 @@ body {
   text-align: center;
 }
 .json5e-background .callout[data-callout=gallery],
+.json5e-charoption .callout[data-callout=gallery],
 .json5e-class .callout[data-callout=gallery],
 .json5e-deck .callout[data-callout=gallery],
 .json5e-deity .callout[data-callout=gallery],
@@ -118,6 +123,7 @@ body {
 .json5e-object .callout[data-callout=gallery],
 .json5e-psionic .callout[data-callout=gallery],
 .json5e-race .callout[data-callout=gallery],
+.json5e-recipe .callout[data-callout=gallery],
 .json5e-reward .callout[data-callout=gallery],
 .json5e-spell .callout[data-callout=gallery],
 .json5e-vehicle .callout[data-callout=gallery] {
@@ -125,6 +131,7 @@ body {
   --callout-border-width: 0;
 }
 .json5e-background .callout[data-callout=gallery] .callout-content p,
+.json5e-charoption .callout[data-callout=gallery] .callout-content p,
 .json5e-class .callout[data-callout=gallery] .callout-content p,
 .json5e-deck .callout[data-callout=gallery] .callout-content p,
 .json5e-deity .callout[data-callout=gallery] .callout-content p,
@@ -136,6 +143,7 @@ body {
 .json5e-object .callout[data-callout=gallery] .callout-content p,
 .json5e-psionic .callout[data-callout=gallery] .callout-content p,
 .json5e-race .callout[data-callout=gallery] .callout-content p,
+.json5e-recipe .callout[data-callout=gallery] .callout-content p,
 .json5e-reward .callout[data-callout=gallery] .callout-content p,
 .json5e-spell .callout[data-callout=gallery] .callout-content p,
 .json5e-vehicle .callout[data-callout=gallery] .callout-content p {
@@ -146,6 +154,8 @@ body {
 }
 .json5e-background .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
 .json5e-background .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
+.json5e-charoption .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
+.json5e-charoption .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
 .json5e-class .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
 .json5e-class .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
 .json5e-deck .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
@@ -168,6 +178,8 @@ body {
 .json5e-psionic .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
 .json5e-race .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
 .json5e-race .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
+.json5e-recipe .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
+.json5e-recipe .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
 .json5e-reward .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
 .json5e-reward .callout[data-callout=gallery] .callout-content div[src$="#gallery"],
 .json5e-spell .callout[data-callout=gallery] .callout-content span[src$="#gallery"],
@@ -178,6 +190,8 @@ body {
 }
 .json5e-background .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
 .json5e-background .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
+.json5e-charoption .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
+.json5e-charoption .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
 .json5e-class .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
 .json5e-class .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
 .json5e-deck .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
@@ -200,6 +214,8 @@ body {
 .json5e-psionic .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
 .json5e-race .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
 .json5e-race .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
+.json5e-recipe .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
+.json5e-recipe .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
 .json5e-reward .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
 .json5e-reward .callout[data-callout=gallery] .callout-content div[src$="#gallery"] img,
 .json5e-spell .callout[data-callout=gallery] .callout-content span[src$="#gallery"] img,
@@ -209,6 +225,7 @@ body {
   max-height: 40vh;
 }
 .json5e-background .callout[data-callout=gallery] .callout-title,
+.json5e-charoption .callout[data-callout=gallery] .callout-title,
 .json5e-class .callout[data-callout=gallery] .callout-title,
 .json5e-deck .callout[data-callout=gallery] .callout-title,
 .json5e-deity .callout[data-callout=gallery] .callout-title,
@@ -220,6 +237,7 @@ body {
 .json5e-object .callout[data-callout=gallery] .callout-title,
 .json5e-psionic .callout[data-callout=gallery] .callout-title,
 .json5e-race .callout[data-callout=gallery] .callout-title,
+.json5e-recipe .callout[data-callout=gallery] .callout-title,
 .json5e-reward .callout[data-callout=gallery] .callout-title,
 .json5e-spell .callout[data-callout=gallery] .callout-title,
 .json5e-vehicle .callout[data-callout=gallery] .callout-title {
@@ -227,7 +245,7 @@ body {
 }
 
 body {
-  --statblock-accent: 201,60,60;
+  --statblock-accent: rgb(201,60,60);
 }
 
 .admonition-statblock-parent {
@@ -272,7 +290,7 @@ body {
   padding: 0.5em 0 0 0;
   margin-top: 0.2em;
   margin-bottom: 0.3em;
-  border-bottom: 1px solid rgb(var(--statblock-accent));
+  border-bottom: 1px solid var(--statblock-accent);
 }
 .callout[data-callout=statblock] .callout-content p {
   line-height: 1.2em;
@@ -329,6 +347,14 @@ span img:hover::after {
 .json5e-background.markdown-source-view span.image-embed,
 .json5e-background.markdown-source-view span.internal-embed.image-embed,
 .json5e-background.markdown-source-view img.image-embed,
+.json5e-charoption.markdown-preview-view div.image-embed,
+.json5e-charoption.markdown-preview-view span.image-embed,
+.json5e-charoption.markdown-preview-view span.internal-embed.image-embed,
+.json5e-charoption.markdown-preview-view img.image-embed,
+.json5e-charoption.markdown-source-view div.image-embed,
+.json5e-charoption.markdown-source-view span.image-embed,
+.json5e-charoption.markdown-source-view span.internal-embed.image-embed,
+.json5e-charoption.markdown-source-view img.image-embed,
 .json5e-class.markdown-preview-view div.image-embed,
 .json5e-class.markdown-preview-view span.image-embed,
 .json5e-class.markdown-preview-view span.internal-embed.image-embed,
@@ -417,6 +443,14 @@ span img:hover::after {
 .json5e-race.markdown-source-view span.image-embed,
 .json5e-race.markdown-source-view span.internal-embed.image-embed,
 .json5e-race.markdown-source-view img.image-embed,
+.json5e-recipe.markdown-preview-view div.image-embed,
+.json5e-recipe.markdown-preview-view span.image-embed,
+.json5e-recipe.markdown-preview-view span.internal-embed.image-embed,
+.json5e-recipe.markdown-preview-view img.image-embed,
+.json5e-recipe.markdown-source-view div.image-embed,
+.json5e-recipe.markdown-source-view span.image-embed,
+.json5e-recipe.markdown-source-view span.internal-embed.image-embed,
+.json5e-recipe.markdown-source-view img.image-embed,
 .json5e-reward.markdown-preview-view div.image-embed,
 .json5e-reward.markdown-preview-view span.image-embed,
 .json5e-reward.markdown-preview-view span.internal-embed.image-embed,
@@ -468,6 +502,14 @@ span img:hover::after {
 .json5e-background.markdown-source-view span[src$="#center"],
 .json5e-background.markdown-source-view span.internal-embed[src$="#center"],
 .json5e-background.markdown-source-view img[src$="#center"],
+.json5e-charoption.markdown-preview-view div[src$="#center"],
+.json5e-charoption.markdown-preview-view span[src$="#center"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#center"],
+.json5e-charoption.markdown-preview-view img[src$="#center"],
+.json5e-charoption.markdown-source-view div[src$="#center"],
+.json5e-charoption.markdown-source-view span[src$="#center"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#center"],
+.json5e-charoption.markdown-source-view img[src$="#center"],
 .json5e-class.markdown-preview-view div[src$="#center"],
 .json5e-class.markdown-preview-view span[src$="#center"],
 .json5e-class.markdown-preview-view span.internal-embed[src$="#center"],
@@ -556,6 +598,14 @@ span img:hover::after {
 .json5e-race.markdown-source-view span[src$="#center"],
 .json5e-race.markdown-source-view span.internal-embed[src$="#center"],
 .json5e-race.markdown-source-view img[src$="#center"],
+.json5e-recipe.markdown-preview-view div[src$="#center"],
+.json5e-recipe.markdown-preview-view span[src$="#center"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#center"],
+.json5e-recipe.markdown-preview-view img[src$="#center"],
+.json5e-recipe.markdown-source-view div[src$="#center"],
+.json5e-recipe.markdown-source-view span[src$="#center"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#center"],
+.json5e-recipe.markdown-source-view img[src$="#center"],
 .json5e-reward.markdown-preview-view div[src$="#center"],
 .json5e-reward.markdown-preview-view span[src$="#center"],
 .json5e-reward.markdown-preview-view span.internal-embed[src$="#center"],
@@ -624,6 +674,46 @@ span img:hover::after {
 .json5e-background.markdown-source-view img[src$="#portrait"],
 .json5e-background.markdown-source-view img[src$="#token"],
 .json5e-background.markdown-source-view img[src$="#right"],
+.json5e-charoption.markdown-preview-view div[src$="#card"],
+.json5e-charoption.markdown-preview-view div[src$="#symbol"],
+.json5e-charoption.markdown-preview-view div[src$="#portrait"],
+.json5e-charoption.markdown-preview-view div[src$="#token"],
+.json5e-charoption.markdown-preview-view div[src$="#right"],
+.json5e-charoption.markdown-preview-view span[src$="#card"],
+.json5e-charoption.markdown-preview-view span[src$="#symbol"],
+.json5e-charoption.markdown-preview-view span[src$="#portrait"],
+.json5e-charoption.markdown-preview-view span[src$="#token"],
+.json5e-charoption.markdown-preview-view span[src$="#right"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#card"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#symbol"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#portrait"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#token"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#right"],
+.json5e-charoption.markdown-preview-view img[src$="#card"],
+.json5e-charoption.markdown-preview-view img[src$="#symbol"],
+.json5e-charoption.markdown-preview-view img[src$="#portrait"],
+.json5e-charoption.markdown-preview-view img[src$="#token"],
+.json5e-charoption.markdown-preview-view img[src$="#right"],
+.json5e-charoption.markdown-source-view div[src$="#card"],
+.json5e-charoption.markdown-source-view div[src$="#symbol"],
+.json5e-charoption.markdown-source-view div[src$="#portrait"],
+.json5e-charoption.markdown-source-view div[src$="#token"],
+.json5e-charoption.markdown-source-view div[src$="#right"],
+.json5e-charoption.markdown-source-view span[src$="#card"],
+.json5e-charoption.markdown-source-view span[src$="#symbol"],
+.json5e-charoption.markdown-source-view span[src$="#portrait"],
+.json5e-charoption.markdown-source-view span[src$="#token"],
+.json5e-charoption.markdown-source-view span[src$="#right"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#card"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#symbol"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#portrait"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#token"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#right"],
+.json5e-charoption.markdown-source-view img[src$="#card"],
+.json5e-charoption.markdown-source-view img[src$="#symbol"],
+.json5e-charoption.markdown-source-view img[src$="#portrait"],
+.json5e-charoption.markdown-source-view img[src$="#token"],
+.json5e-charoption.markdown-source-view img[src$="#right"],
 .json5e-class.markdown-preview-view div[src$="#card"],
 .json5e-class.markdown-preview-view div[src$="#symbol"],
 .json5e-class.markdown-preview-view div[src$="#portrait"],
@@ -1064,6 +1154,46 @@ span img:hover::after {
 .json5e-race.markdown-source-view img[src$="#portrait"],
 .json5e-race.markdown-source-view img[src$="#token"],
 .json5e-race.markdown-source-view img[src$="#right"],
+.json5e-recipe.markdown-preview-view div[src$="#card"],
+.json5e-recipe.markdown-preview-view div[src$="#symbol"],
+.json5e-recipe.markdown-preview-view div[src$="#portrait"],
+.json5e-recipe.markdown-preview-view div[src$="#token"],
+.json5e-recipe.markdown-preview-view div[src$="#right"],
+.json5e-recipe.markdown-preview-view span[src$="#card"],
+.json5e-recipe.markdown-preview-view span[src$="#symbol"],
+.json5e-recipe.markdown-preview-view span[src$="#portrait"],
+.json5e-recipe.markdown-preview-view span[src$="#token"],
+.json5e-recipe.markdown-preview-view span[src$="#right"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#card"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#symbol"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#portrait"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#token"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#right"],
+.json5e-recipe.markdown-preview-view img[src$="#card"],
+.json5e-recipe.markdown-preview-view img[src$="#symbol"],
+.json5e-recipe.markdown-preview-view img[src$="#portrait"],
+.json5e-recipe.markdown-preview-view img[src$="#token"],
+.json5e-recipe.markdown-preview-view img[src$="#right"],
+.json5e-recipe.markdown-source-view div[src$="#card"],
+.json5e-recipe.markdown-source-view div[src$="#symbol"],
+.json5e-recipe.markdown-source-view div[src$="#portrait"],
+.json5e-recipe.markdown-source-view div[src$="#token"],
+.json5e-recipe.markdown-source-view div[src$="#right"],
+.json5e-recipe.markdown-source-view span[src$="#card"],
+.json5e-recipe.markdown-source-view span[src$="#symbol"],
+.json5e-recipe.markdown-source-view span[src$="#portrait"],
+.json5e-recipe.markdown-source-view span[src$="#token"],
+.json5e-recipe.markdown-source-view span[src$="#right"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#card"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#symbol"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#portrait"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#token"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#right"],
+.json5e-recipe.markdown-source-view img[src$="#card"],
+.json5e-recipe.markdown-source-view img[src$="#symbol"],
+.json5e-recipe.markdown-source-view img[src$="#portrait"],
+.json5e-recipe.markdown-source-view img[src$="#token"],
+.json5e-recipe.markdown-source-view img[src$="#right"],
 .json5e-reward.markdown-preview-view div[src$="#card"],
 .json5e-reward.markdown-preview-view div[src$="#symbol"],
 .json5e-reward.markdown-preview-view div[src$="#portrait"],
@@ -1234,6 +1364,14 @@ span img:hover::after {
 .json5e-background.markdown-source-view span[src$="#left"],
 .json5e-background.markdown-source-view span.internal-embed[src$="#left"],
 .json5e-background.markdown-source-view img[src$="#left"],
+.json5e-charoption.markdown-preview-view div[src$="#left"],
+.json5e-charoption.markdown-preview-view span[src$="#left"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#left"],
+.json5e-charoption.markdown-preview-view img[src$="#left"],
+.json5e-charoption.markdown-source-view div[src$="#left"],
+.json5e-charoption.markdown-source-view span[src$="#left"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#left"],
+.json5e-charoption.markdown-source-view img[src$="#left"],
 .json5e-class.markdown-preview-view div[src$="#left"],
 .json5e-class.markdown-preview-view span[src$="#left"],
 .json5e-class.markdown-preview-view span.internal-embed[src$="#left"],
@@ -1322,6 +1460,14 @@ span img:hover::after {
 .json5e-race.markdown-source-view span[src$="#left"],
 .json5e-race.markdown-source-view span.internal-embed[src$="#left"],
 .json5e-race.markdown-source-view img[src$="#left"],
+.json5e-recipe.markdown-preview-view div[src$="#left"],
+.json5e-recipe.markdown-preview-view span[src$="#left"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#left"],
+.json5e-recipe.markdown-preview-view img[src$="#left"],
+.json5e-recipe.markdown-source-view div[src$="#left"],
+.json5e-recipe.markdown-source-view span[src$="#left"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#left"],
+.json5e-recipe.markdown-source-view img[src$="#left"],
 .json5e-reward.markdown-preview-view div[src$="#left"],
 .json5e-reward.markdown-preview-view span[src$="#left"],
 .json5e-reward.markdown-preview-view span.internal-embed[src$="#left"],
@@ -1376,6 +1522,30 @@ span img:hover::after {
 .json5e-background.markdown-source-view img[src$="#left"] img,
 .json5e-background.markdown-source-view img[src$="#center"] img,
 .json5e-background.markdown-source-view img[src$="#right"] img,
+.json5e-charoption.markdown-preview-view div[src$="#left"] img,
+.json5e-charoption.markdown-preview-view div[src$="#center"] img,
+.json5e-charoption.markdown-preview-view div[src$="#right"] img,
+.json5e-charoption.markdown-preview-view span[src$="#left"] img,
+.json5e-charoption.markdown-preview-view span[src$="#center"] img,
+.json5e-charoption.markdown-preview-view span[src$="#right"] img,
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#left"] img,
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#center"] img,
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#right"] img,
+.json5e-charoption.markdown-preview-view img[src$="#left"] img,
+.json5e-charoption.markdown-preview-view img[src$="#center"] img,
+.json5e-charoption.markdown-preview-view img[src$="#right"] img,
+.json5e-charoption.markdown-source-view div[src$="#left"] img,
+.json5e-charoption.markdown-source-view div[src$="#center"] img,
+.json5e-charoption.markdown-source-view div[src$="#right"] img,
+.json5e-charoption.markdown-source-view span[src$="#left"] img,
+.json5e-charoption.markdown-source-view span[src$="#center"] img,
+.json5e-charoption.markdown-source-view span[src$="#right"] img,
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#left"] img,
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#center"] img,
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#right"] img,
+.json5e-charoption.markdown-source-view img[src$="#left"] img,
+.json5e-charoption.markdown-source-view img[src$="#center"] img,
+.json5e-charoption.markdown-source-view img[src$="#right"] img,
 .json5e-class.markdown-preview-view div[src$="#left"] img,
 .json5e-class.markdown-preview-view div[src$="#center"] img,
 .json5e-class.markdown-preview-view div[src$="#right"] img,
@@ -1640,6 +1810,30 @@ span img:hover::after {
 .json5e-race.markdown-source-view img[src$="#left"] img,
 .json5e-race.markdown-source-view img[src$="#center"] img,
 .json5e-race.markdown-source-view img[src$="#right"] img,
+.json5e-recipe.markdown-preview-view div[src$="#left"] img,
+.json5e-recipe.markdown-preview-view div[src$="#center"] img,
+.json5e-recipe.markdown-preview-view div[src$="#right"] img,
+.json5e-recipe.markdown-preview-view span[src$="#left"] img,
+.json5e-recipe.markdown-preview-view span[src$="#center"] img,
+.json5e-recipe.markdown-preview-view span[src$="#right"] img,
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#left"] img,
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#center"] img,
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#right"] img,
+.json5e-recipe.markdown-preview-view img[src$="#left"] img,
+.json5e-recipe.markdown-preview-view img[src$="#center"] img,
+.json5e-recipe.markdown-preview-view img[src$="#right"] img,
+.json5e-recipe.markdown-source-view div[src$="#left"] img,
+.json5e-recipe.markdown-source-view div[src$="#center"] img,
+.json5e-recipe.markdown-source-view div[src$="#right"] img,
+.json5e-recipe.markdown-source-view span[src$="#left"] img,
+.json5e-recipe.markdown-source-view span[src$="#center"] img,
+.json5e-recipe.markdown-source-view span[src$="#right"] img,
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#left"] img,
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#center"] img,
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#right"] img,
+.json5e-recipe.markdown-source-view img[src$="#left"] img,
+.json5e-recipe.markdown-source-view img[src$="#center"] img,
+.json5e-recipe.markdown-source-view img[src$="#right"] img,
 .json5e-reward.markdown-preview-view div[src$="#left"] img,
 .json5e-reward.markdown-preview-view div[src$="#center"] img,
 .json5e-reward.markdown-preview-view div[src$="#right"] img,
@@ -1751,6 +1945,22 @@ span img:hover::after {
 .json5e-background.markdown-source-view span.internal-embed[src$="#right"],
 .json5e-background.markdown-source-view img[src$="#left"],
 .json5e-background.markdown-source-view img[src$="#right"],
+.json5e-charoption.markdown-preview-view div[src$="#left"],
+.json5e-charoption.markdown-preview-view div[src$="#right"],
+.json5e-charoption.markdown-preview-view span[src$="#left"],
+.json5e-charoption.markdown-preview-view span[src$="#right"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#left"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#right"],
+.json5e-charoption.markdown-preview-view img[src$="#left"],
+.json5e-charoption.markdown-preview-view img[src$="#right"],
+.json5e-charoption.markdown-source-view div[src$="#left"],
+.json5e-charoption.markdown-source-view div[src$="#right"],
+.json5e-charoption.markdown-source-view span[src$="#left"],
+.json5e-charoption.markdown-source-view span[src$="#right"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#left"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#right"],
+.json5e-charoption.markdown-source-view img[src$="#left"],
+.json5e-charoption.markdown-source-view img[src$="#right"],
 .json5e-class.markdown-preview-view div[src$="#left"],
 .json5e-class.markdown-preview-view div[src$="#right"],
 .json5e-class.markdown-preview-view span[src$="#left"],
@@ -1927,6 +2137,22 @@ span img:hover::after {
 .json5e-race.markdown-source-view span.internal-embed[src$="#right"],
 .json5e-race.markdown-source-view img[src$="#left"],
 .json5e-race.markdown-source-view img[src$="#right"],
+.json5e-recipe.markdown-preview-view div[src$="#left"],
+.json5e-recipe.markdown-preview-view div[src$="#right"],
+.json5e-recipe.markdown-preview-view span[src$="#left"],
+.json5e-recipe.markdown-preview-view span[src$="#right"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#left"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#right"],
+.json5e-recipe.markdown-preview-view img[src$="#left"],
+.json5e-recipe.markdown-preview-view img[src$="#right"],
+.json5e-recipe.markdown-source-view div[src$="#left"],
+.json5e-recipe.markdown-source-view div[src$="#right"],
+.json5e-recipe.markdown-source-view span[src$="#left"],
+.json5e-recipe.markdown-source-view span[src$="#right"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#left"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#right"],
+.json5e-recipe.markdown-source-view img[src$="#left"],
+.json5e-recipe.markdown-source-view img[src$="#right"],
 .json5e-reward.markdown-preview-view div[src$="#left"],
 .json5e-reward.markdown-preview-view div[src$="#right"],
 .json5e-reward.markdown-preview-view span[src$="#left"],
@@ -2006,6 +2232,22 @@ span img:hover::after {
 .json5e-background.markdown-source-view span.internal-embed[src$="#token"],
 .json5e-background.markdown-source-view img[src$="#card"],
 .json5e-background.markdown-source-view img[src$="#token"],
+.json5e-charoption.markdown-preview-view div[src$="#card"],
+.json5e-charoption.markdown-preview-view div[src$="#token"],
+.json5e-charoption.markdown-preview-view span[src$="#card"],
+.json5e-charoption.markdown-preview-view span[src$="#token"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#card"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#token"],
+.json5e-charoption.markdown-preview-view img[src$="#card"],
+.json5e-charoption.markdown-preview-view img[src$="#token"],
+.json5e-charoption.markdown-source-view div[src$="#card"],
+.json5e-charoption.markdown-source-view div[src$="#token"],
+.json5e-charoption.markdown-source-view span[src$="#card"],
+.json5e-charoption.markdown-source-view span[src$="#token"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#card"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#token"],
+.json5e-charoption.markdown-source-view img[src$="#card"],
+.json5e-charoption.markdown-source-view img[src$="#token"],
 .json5e-class.markdown-preview-view div[src$="#card"],
 .json5e-class.markdown-preview-view div[src$="#token"],
 .json5e-class.markdown-preview-view span[src$="#card"],
@@ -2182,6 +2424,22 @@ span img:hover::after {
 .json5e-race.markdown-source-view span.internal-embed[src$="#token"],
 .json5e-race.markdown-source-view img[src$="#card"],
 .json5e-race.markdown-source-view img[src$="#token"],
+.json5e-recipe.markdown-preview-view div[src$="#card"],
+.json5e-recipe.markdown-preview-view div[src$="#token"],
+.json5e-recipe.markdown-preview-view span[src$="#card"],
+.json5e-recipe.markdown-preview-view span[src$="#token"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#card"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#token"],
+.json5e-recipe.markdown-preview-view img[src$="#card"],
+.json5e-recipe.markdown-preview-view img[src$="#token"],
+.json5e-recipe.markdown-source-view div[src$="#card"],
+.json5e-recipe.markdown-source-view div[src$="#token"],
+.json5e-recipe.markdown-source-view span[src$="#card"],
+.json5e-recipe.markdown-source-view span[src$="#token"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#card"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#token"],
+.json5e-recipe.markdown-source-view img[src$="#card"],
+.json5e-recipe.markdown-source-view img[src$="#token"],
 .json5e-reward.markdown-preview-view div[src$="#card"],
 .json5e-reward.markdown-preview-view div[src$="#token"],
 .json5e-reward.markdown-preview-view span[src$="#card"],
@@ -2261,6 +2519,22 @@ span img:hover::after {
 .json5e-background.markdown-source-view span.internal-embed[src$="#portrait"],
 .json5e-background.markdown-source-view img[src$="#symbol"],
 .json5e-background.markdown-source-view img[src$="#portrait"],
+.json5e-charoption.markdown-preview-view div[src$="#symbol"],
+.json5e-charoption.markdown-preview-view div[src$="#portrait"],
+.json5e-charoption.markdown-preview-view span[src$="#symbol"],
+.json5e-charoption.markdown-preview-view span[src$="#portrait"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#symbol"],
+.json5e-charoption.markdown-preview-view span.internal-embed[src$="#portrait"],
+.json5e-charoption.markdown-preview-view img[src$="#symbol"],
+.json5e-charoption.markdown-preview-view img[src$="#portrait"],
+.json5e-charoption.markdown-source-view div[src$="#symbol"],
+.json5e-charoption.markdown-source-view div[src$="#portrait"],
+.json5e-charoption.markdown-source-view span[src$="#symbol"],
+.json5e-charoption.markdown-source-view span[src$="#portrait"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#symbol"],
+.json5e-charoption.markdown-source-view span.internal-embed[src$="#portrait"],
+.json5e-charoption.markdown-source-view img[src$="#symbol"],
+.json5e-charoption.markdown-source-view img[src$="#portrait"],
 .json5e-class.markdown-preview-view div[src$="#symbol"],
 .json5e-class.markdown-preview-view div[src$="#portrait"],
 .json5e-class.markdown-preview-view span[src$="#symbol"],
@@ -2437,6 +2711,22 @@ span img:hover::after {
 .json5e-race.markdown-source-view span.internal-embed[src$="#portrait"],
 .json5e-race.markdown-source-view img[src$="#symbol"],
 .json5e-race.markdown-source-view img[src$="#portrait"],
+.json5e-recipe.markdown-preview-view div[src$="#symbol"],
+.json5e-recipe.markdown-preview-view div[src$="#portrait"],
+.json5e-recipe.markdown-preview-view span[src$="#symbol"],
+.json5e-recipe.markdown-preview-view span[src$="#portrait"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#symbol"],
+.json5e-recipe.markdown-preview-view span.internal-embed[src$="#portrait"],
+.json5e-recipe.markdown-preview-view img[src$="#symbol"],
+.json5e-recipe.markdown-preview-view img[src$="#portrait"],
+.json5e-recipe.markdown-source-view div[src$="#symbol"],
+.json5e-recipe.markdown-source-view div[src$="#portrait"],
+.json5e-recipe.markdown-source-view span[src$="#symbol"],
+.json5e-recipe.markdown-source-view span[src$="#portrait"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#symbol"],
+.json5e-recipe.markdown-source-view span.internal-embed[src$="#portrait"],
+.json5e-recipe.markdown-source-view img[src$="#symbol"],
+.json5e-recipe.markdown-source-view img[src$="#portrait"],
 .json5e-reward.markdown-preview-view div[src$="#symbol"],
 .json5e-reward.markdown-preview-view div[src$="#portrait"],
 .json5e-reward.markdown-preview-view span[src$="#symbol"],
@@ -2510,6 +2800,7 @@ span img:hover::after {
 }
 
 .json5e-background .inline-title,
+.json5e-charoption .inline-title,
 .json5e-class .inline-title,
 .json5e-deck .inline-title,
 .json5e-deity .inline-title,
@@ -2521,6 +2812,7 @@ span img:hover::after {
 .json5e-object .inline-title,
 .json5e-psionic .inline-title,
 .json5e-race .inline-title,
+.json5e-recipe .inline-title,
 .json5e-reward .inline-title,
 .json5e-spell .inline-title,
 .json5e-vehicle .inline-title {

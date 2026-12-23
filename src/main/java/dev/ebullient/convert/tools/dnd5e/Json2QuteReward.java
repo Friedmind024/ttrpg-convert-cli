@@ -12,7 +12,7 @@ import dev.ebullient.convert.tools.dnd5e.qute.QuteReward;
 
 public class Json2QuteReward extends Json2QuteCommon {
 
-    public Json2QuteReward(Tools5eIndex index, Tools5eIndexType type, JsonNode jsonNode) {
+    Json2QuteReward(Tools5eIndex index, Tools5eIndexType type, JsonNode jsonNode) {
         super(index, type, jsonNode);
     }
 
@@ -29,28 +29,28 @@ public class Json2QuteReward extends Json2QuteCommon {
         appendToText(text, SourceField.entries.getFrom(rootNode), "##");
 
         List<String> details = new ArrayList<>();
-        String type = RewardField.type.getTextOrNull(rootNode);
+        String type = RewardFields.type.getTextOrNull(rootNode);
         if (type != null) {
             details.add(type);
         }
-        String rarity = RewardField.rarity.getTextOrNull(rootNode);
+        String rarity = RewardFields.rarity.getTextOrNull(rootNode);
         if (rarity != null) {
             details.add(rarity);
         }
         String detail = String.join(", ", details);
 
         return new QuteReward(getSources(),
-                getSources().getName(),
-                getSourceText(sources),
-                RewardField.ability.transformTextFrom(rootNode, "\n", index),
-                getSources().getName().startsWith(detail) ? "" : detail,
-                RewardField.signaturespells.transformTextFrom(rootNode, "\n", index),
+                getName(),
+                getSourceText(getSources()),
+                RewardFields.ability.transformTextFrom(rootNode, "\n", index),
+                getName().startsWith(detail) ? "" : detail,
+                RewardFields.signaturespells.transformTextFrom(rootNode, "\n", index),
                 images,
                 String.join("\n", text),
                 tags);
     }
 
-    enum RewardField implements JsonNodeReader {
+    enum RewardFields implements JsonNodeReader {
         ability,
         rarity,
         signaturespells,

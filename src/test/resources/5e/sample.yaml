@@ -26,7 +26,6 @@ sources:
     - AAG
     - AI
     - BAM
-    - DMG
     - DoD
     - EGW
     - FTD
@@ -42,13 +41,14 @@ sources:
     - XGE
   reference:
     - AWM
+    - DMG
     - EEPC
     - ESK
     - TftYP
     - SaF
   homebrew:
     - sources/5e-homebrew/collection/MCDM Productions; Strongholds and Followers.json
-    - sources/5e-homebrew/collection/Darrington Press; Tal’Dorei Campaign Setting Reborn.json
+    - sources/5e-homebrew/collection/Darrington Press; Tal'Dorei Campaign Setting Reborn.json
 
 paths:
   compendium: /compendium/5e/
@@ -91,3 +91,4 @@ images:
 
 useDiceRoller: true
 yamlStatblocks: false
+onlyReferencedTables: true
